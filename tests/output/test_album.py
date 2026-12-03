@@ -189,7 +189,7 @@ def test_cancelled_rip_writes_log_but_no_cue(tmp_path: Path) -> None:
 
     def on_track(n: int, pcm: bytes) -> None:
         writer.on_track(n, pcm)
-        ext.cancel()
+        ext.control.cancel()
 
     ext = Extractor(drive(audio, toc), DriveProfile(caches_audio=False), on_track=on_track)
     out = writer.finish(ext.run())

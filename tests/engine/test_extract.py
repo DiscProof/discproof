@@ -393,7 +393,7 @@ def test_cancel_stops_the_rip() -> None:
 
     def on_event(e: Event) -> None:
         if isinstance(e, Progress) and e.done >= 100:
-            extractor.cancel()
+            extractor.control.cancel()
 
     extractor = Extractor(drive(audio, toc), NO_CACHE, on_event=on_event)
     result = extractor.run()

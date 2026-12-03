@@ -17,7 +17,6 @@ Secure mode, per batch:
 
 from __future__ import annotations
 
-import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -28,6 +27,7 @@ import numpy as np
 from discproof.drive.constants import BYTES_PER_SAMPLE, SAMPLES_PER_SECTOR, SECTOR_SIZE
 from discproof.drive.msf import frames_to_timestamp
 from discproof.drive.toc import Toc
+from discproof.engine.control import CancelledError, RipControl
 from discproof.engine.events import (
     BlockDone,
     Event,
@@ -54,10 +54,6 @@ TrackSink = Callable[[int, bytes], None]
 
 _SILENT_SECTOR = bytes(SECTOR_SIZE)
 _KNOWN_WINDOW = 256  # sectors of verified audio kept for jitter alignment
-
-
-class _CancelledError(Exception):
-    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +119,7 @@ class Extractor:
         on_event: Callable[[Event], None] | None = None,
         on_track: TrackSink | None = None,
         clock: Callable[[], float] = time.monotonic,
+        control: RipControl | None = None,
     ) -> None:
         self.source = source
         self.profile = profile
@@ -132,28 +129,9 @@ class Extractor:
         self._emit = on_event or (lambda _e: None)
         self._on_track = on_track
         self._clock = clock
-        self._cancel = threading.Event()
-        self._running = threading.Event()
-        self._running.set()
+        self.control = control or RipControl()
         self._known: dict[int, bytes] = {}
         self._speed: float | None = self.settings.speed
-
-    # ------------------------------------------------------------ control
-
-    def cancel(self) -> None:
-        self._cancel.set()
-        self._running.set()
-
-    def pause(self) -> None:
-        self._running.clear()
-
-    def resume(self) -> None:
-        self._running.set()
-
-    def _checkpoint(self) -> None:
-        self._running.wait()
-        if self._cancel.is_set():
-            raise _CancelledError
 
     # ------------------------------------------------------------ run
 
@@ -174,7 +152,7 @@ class Extractor:
         try:
             for name in passes:
                 results[name] = self._pass(name, runs, total, keep_audio=name == "copy")
-        except _CancelledError:
+        except CancelledError:
             cancelled = True
 
         copy = results.get("copy", {})
@@ -214,7 +192,7 @@ class Extractor:
             idx, pos = 0, 0  # current track in the run, samples written into it
             lba = d0
             while lba < d1:
-                self._checkpoint()
+                self.control.checkpoint()
                 n = min(self.reader.batch, d1 - lba)
                 data, statuses = self._block(lba, n)
                 self._emit(BlockDone(name, lba, tuple(statuses)))
@@ -314,7 +292,7 @@ class Extractor:
         self._known.clear()
         pos = lba
         while pos < lba + count:
-            self._checkpoint()
+            self.control.checkpoint()
             n = min(self.reader.batch, lba + count - pos)
             d, st = self._block(pos, n)
             data += d
@@ -414,7 +392,7 @@ class Extractor:
                     slowed = self._set_speed(s.recovery_speed, f"read errors at LBA {lba}")
                 votes: list[Counter[bytes]] = [Counter() for _ in range(count)]
                 for _ in range(s.reads_per_round):
-                    self._checkpoint()
+                    self.control.checkpoint()
                     self.reader.defeat_cache(lba, count)
                     b = self.reader.read(lba, count, self._known.get)
                     bad = self._flagged(b)

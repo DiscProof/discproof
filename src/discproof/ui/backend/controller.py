@@ -30,6 +30,7 @@ from discproof.drive.device import DiscInfo, Drive
 from discproof.drive.enumerate import DriveInfo, list_drives
 from discproof.drive.msf import frames_to_timestamp
 from discproof.drive.sense import DriveError, MediumNotPresentError, NotReadyError
+from discproof.engine.control import RipControl
 from discproof.engine.events import (
     BlockDone,
     Event,
@@ -166,7 +167,7 @@ class Backend(QObject):
         self._ar: tuple[list[ArResponse] | None, bool | None, str | None] = (None, None, None)
         self._rip: dict[str, Any] = {"active": False}
         self._results: dict[str, Any] = {"visible": False}
-        self._extractor: Extractor | None = None
+        self._rip_control: RipControl | None = None
         self._last_progress = 0.0
         self._map_versions: dict[int, int] = {}
         self._generation = 0  # bumps on every new disc; stale worker results are dropped
@@ -963,8 +964,8 @@ class Backend(QObject):
         self._pass_index = 0
         gen = self._generation
         eject = self._settings.eject_when_done
-        cancel = threading.Event()
-        self._rip_cancel = cancel
+        control = RipControl()
+        self._rip_control = control
 
         def work() -> None:
             output: AlbumOutput | None = None
@@ -977,8 +978,8 @@ class Backend(QObject):
                 self._post(lambda: self._rip_failed(gen, msg))
                 return
             try:
-                pregaps, peaks, notes = self._detect_gaps(drive, disc, settings, gen, cancel)
-                if cancel.is_set():
+                pregaps, peaks, notes = self._detect_gaps(drive, disc, settings, gen, control)
+                if control.cancelled:
                     self._post(lambda: self._rip_failed(gen, "Rip cancelled"))
                     return
                 writer = AlbumWriter(
@@ -1007,8 +1008,8 @@ class Backend(QObject):
                     on_event=lambda e: self._on_event(gen, e, writer),
                     on_track=writer.on_track,
                     clock=self._clock,
+                    control=control,
                 )
-                self._extractor = extractor
                 result = extractor.run()
                 output = writer.finish(result)
                 if eject and not result.cancelled:
@@ -1022,7 +1023,6 @@ class Backend(QObject):
                 log.exception("rip failed")
                 error = f"Rip failed: {exc}"
             finally:
-                self._extractor = None
                 drive.close()
             if error is not None:
                 err = error
@@ -1040,7 +1040,7 @@ class Backend(QObject):
         disc: DiscInfo,
         settings: ExtractionSettings,
         gen: int,
-        cancel: threading.Event,
+        control: RipControl,
     ) -> tuple[dict[int, int], dict[int, int | None], list[str]]:
         """Pre-gaps of the ripped tracks and of the tracks after them (their INDEX 00
         lies in the ripped file), plus track 1's hidden-track check."""
@@ -1054,7 +1054,7 @@ class Backend(QObject):
         detector = GapDetector(drive, toc)
         results: dict[int, GapResult] = {}
         for i, n in enumerate(wanted):
-            if cancel.is_set():
+            if control.cancelled:
                 break
             results[n] = detector.detect(n)
             self._post(functools.partial(self._gaps_progress, gen, i + 1, len(wanted)))
@@ -1237,6 +1237,7 @@ class Backend(QObject):
             "cancelled": report.cancelled,
         }
         self._rip = {"active": False}
+        self._rip_control = None
         self.ripChanged.emit()
         self.resultsChanged.emit()
         self._set_state("done", headline)
@@ -1246,30 +1247,28 @@ class Backend(QObject):
 
     def _rip_failed(self, gen: int, message: str) -> None:
         self._rip = {"active": False}
+        self._rip_control = None
         self.ripChanged.emit()
         self._set_state("error" if self._disc is None else "ready", message)
 
     @Slot()
     def pauseRip(self) -> None:
-        if self._extractor is not None:
-            self._extractor.pause()
+        if self._rip_control is not None:
+            self._rip_control.pause()
             self._rip["paused"] = True
             self.ripChanged.emit()
 
     @Slot()
     def resumeRip(self) -> None:
-        if self._extractor is not None:
-            self._extractor.resume()
+        if self._rip_control is not None:
+            self._rip_control.resume()
             self._rip["paused"] = False
             self.ripChanged.emit()
 
     @Slot()
     def cancelRip(self) -> None:
-        cancel = getattr(self, "_rip_cancel", None)
-        if cancel is not None:
-            cancel.set()  # also stops gap detection, which runs before extraction
-        if self._extractor is not None:
-            self._extractor.cancel()
+        if self._rip_control is not None:
+            self._rip_control.cancel()
         self._set_message("Cancelling…")
 
     # ------------------------------------------------------------ results & misc

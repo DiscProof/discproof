@@ -321,9 +321,8 @@ def test_cancel_during_gap_detection(qapp: object, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("level", "warned"), [(0, False), (20, False), (9000, True)])
 def test_hidden_track_warning_only_for_real_audio(qapp: object, level: int, warned: bool) -> None:
-    import threading
-
     from discproof.drive.device import DiscInfo
+    from discproof.engine.control import RipControl
     from discproof.engine.gaps import GapResult
     from discproof.engine.profile import ExtractionSettings
     from discproof.engine.virtual import make_toc
@@ -350,7 +349,7 @@ def test_hidden_track_warning_only_for_real_audio(qapp: object, level: int, warn
             DiscInfo(toc),
             ExtractionSettings(tracks=(1, 2)),
             b._generation,
-            threading.Event(),
+            RipControl(),
         )
     finally:
         ctl.GapDetector = real  # type: ignore[misc]
