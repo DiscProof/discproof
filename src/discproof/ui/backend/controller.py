@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
-import functools
 import logging
 import threading
 import time
@@ -39,10 +38,9 @@ from discproof.engine.events import (
     PassStarted,
     Progress,
     Retrying,
-    TrackDone,
 )
-from discproof.engine.extract import Extractor, track_spans
-from discproof.engine.gaps import GapDetector, GapResult
+from discproof.engine.extract import track_spans
+from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode, Quality
 from discproof.engine.source import AudioSource
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
@@ -51,13 +49,21 @@ from discproof.metadata.service import MetadataService, blank_release, release_f
 from discproof.metadata.web import ResponseCache, Web
 from discproof.output.album import (
     AlbumOutput,
-    AlbumWriter,
     ExistingPolicy,
     OutputSettings,
     folder_conflict,
     track_name,
 )
 from discproof.output.naming import TemplateError
+from discproof.rip import (
+    GapsFound,
+    GapsProbing,
+    RipAbortedError,
+    RipEvent,
+    RipJob,
+    TrackRipped,
+    rip,
+)
 from discproof.ui.backend.dispatch import Dispatcher, run_in_thread
 from discproof.ui.backend.images import CoverProvider, SectorMaps
 from discproof.ui.backend.models import TrackModel, TrackRow
@@ -927,14 +933,26 @@ class Backend(QObject):
         disc, release, path = self._disc, copy.deepcopy(self._release), self.drive_path
         if disc is None or release is None or path is None:
             return
-        profile = self._profile()
         settings = self._extraction_settings(mode)
-        out_settings = self._output_settings(policy)
         ar_responses, ar_in_db, ar_error = self._ar
-        cover = self._cover
         inquiry = self._inquiry
-        drive_name = (
-            f"{inquiry.vendor} {inquiry.product} (firmware {inquiry.revision})" if inquiry else path
+        job = RipJob(
+            disc=disc,
+            release=release,
+            output=self._output_settings(policy),
+            profile=self._profile(),
+            extraction=settings,
+            drive_name=(
+                f"{inquiry.vendor} {inquiry.product} (firmware {inquiry.revision})"
+                if inquiry
+                else path
+            ),
+            cover=self._cover,
+            ar_responses=ar_responses,
+            ar_in_database=ar_in_db,
+            ar_error=ar_error,
+            detect_gaps=self._settings.detect_gaps,
+            eject=self._settings.eject_when_done,
         )
         spans = [(s.number, s.start, s.end) for s in track_spans(disc.toc, settings)]
         self.sector_maps.reset(spans)
@@ -963,7 +981,6 @@ class Backend(QObject):
         self._passes = 2 if settings.test_and_copy else 1
         self._pass_index = 0
         gen = self._generation
-        eject = self._settings.eject_when_done
         control = RipControl()
         self._rip_control = control
 
@@ -978,45 +995,9 @@ class Backend(QObject):
                 self._post(lambda: self._rip_failed(gen, msg))
                 return
             try:
-                pregaps, peaks, notes = self._detect_gaps(drive, disc, settings, gen, control)
-                if control.cancelled:
-                    self._post(lambda: self._rip_failed(gen, "Rip cancelled"))
-                    return
-                writer = AlbumWriter(
-                    out_settings,
-                    release,
-                    disc,
-                    drive=drive_name,
-                    profile=profile,
-                    extraction=settings,
-                    cover=cover,
-                    ar_responses=ar_responses,
-                    ar_in_database=ar_in_db,
-                    ar_error=ar_error,
-                    pregaps=pregaps,
-                    gap_peaks=peaks,
-                    notes=notes,
-                )
-                if writer.prepare() is None:
-                    self._post(lambda: self._rip_failed(gen, "The album folder already exists"))
-                    return
-                extractor = Extractor(
-                    drive,
-                    profile,
-                    settings,
-                    toc=disc.toc,
-                    on_event=lambda e: self._on_event(gen, e, writer),
-                    on_track=writer.on_track,
-                    clock=self._clock,
-                    control=control,
-                )
-                result = extractor.run()
-                output = writer.finish(result)
-                if eject and not result.cancelled:
-                    try:
-                        drive.eject()
-                    except DriveError as exc:
-                        log.info("eject failed: %s", exc)
+                output = rip(drive, job, control=control, on_event=lambda e: self._on_event(gen, e))
+            except RipAbortedError as exc:
+                error = str(exc)
             except DriveError as exc:
                 error = f"Drive error: {exc}"
             except Exception as exc:  # report anything rather than dying silently
@@ -1032,54 +1013,6 @@ class Backend(QObject):
                 self._post(lambda: self._rip_done(gen, out))
 
         run_in_thread("rip", work)
-
-    # Called on the rip thread.
-    def _detect_gaps(
-        self,
-        drive: DriveSession,
-        disc: DiscInfo,
-        settings: ExtractionSettings,
-        gen: int,
-        control: RipControl,
-    ) -> tuple[dict[int, int], dict[int, int | None], list[str]]:
-        """Pre-gaps of the ripped tracks and of the tracks after them (their INDEX 00
-        lies in the ripped file), plus track 1's hidden-track check."""
-        if not self._settings.detect_gaps:
-            return {}, {}, []
-        toc = disc.toc
-        audio = [t.number for t in toc.audio_tracks]
-        selected = set(settings.tracks or audio)
-        wanted = sorted((selected | {n + 1 for n in selected} | {audio[0]}) & set(audio))
-        self._post(lambda: self._gaps_progress(gen, 0, len(wanted)))
-        detector = GapDetector(drive, toc)
-        results: dict[int, GapResult] = {}
-        for i, n in enumerate(wanted):
-            if control.cancelled:
-                break
-            results[n] = detector.detect(n)
-            self._post(functools.partial(self._gaps_progress, gen, i + 1, len(wanted)))
-        pregaps = {n: r.pregap for n, r in results.items()}
-        peaks = {n: r.peak for n, r in results.items()}
-        notes: list[str] = []
-        first = toc.track(audio[0])
-        htoa = results.get(first.number)
-        if (
-            first.number == 1
-            and first.start > 0
-            and htoa is not None
-            and htoa.quiet is False
-            and not settings.rip_htoa
-        ):
-            notes.append(
-                f"The hidden track before track 1 ({frames_to_timestamp(first.start)}) "
-                'contains audio and was not ripped; choose "Rip as track 00" in Settings '
-                "to keep it"
-            )
-        for n, r in sorted(results.items()):
-            if r.pregap and not r.confirmed and n != first.number:
-                notes.append(f"The pre-gap of track {n} could not be confirmed (±2 sectors)")
-        self._post(lambda: self._gaps_done(gen, results))
-        return pregaps, peaks, notes
 
     def _gaps_progress(self, gen: int, done: int, total: int) -> None:
         if gen != self._generation:
@@ -1097,7 +1030,8 @@ class Backend(QObject):
         self._rip["pass"] = ""
         self.ripChanged.emit()
 
-    def _on_event(self, gen: int, event: Event, writer: AlbumWriter) -> None:
+    # Called on the rip thread.
+    def _on_event(self, gen: int, event: RipEvent) -> None:
         if isinstance(event, BlockDone):
             touched = self.sector_maps.mark(event.lba, list(event.statuses))
             if touched:
@@ -1107,9 +1041,12 @@ class Backend(QObject):
             if now - self._last_progress >= PROGRESS_INTERVAL_S or event.done == event.total:
                 self._last_progress = now
                 self._post(lambda: self._progress(gen, event))
-        elif isinstance(event, TrackDone):
-            verdict = writer.verdicts.get(event.result.number)
-            self._post(lambda: self._track_done(gen, event, verdict))
+        elif isinstance(event, TrackRipped):
+            self._post(lambda: self._track_done(gen, event))
+        elif isinstance(event, GapsProbing):
+            self._post(lambda: self._gaps_progress(gen, event.done, event.total))
+        elif isinstance(event, GapsFound):
+            self._post(lambda: self._gaps_done(gen, event.results))
         elif isinstance(event, (Retrying, PassStarted, ExtractionStarted, ExtractionFinished)):
             self._post(lambda: self._misc_event(gen, event))
 
@@ -1177,10 +1114,10 @@ class Backend(QObject):
             if n:
                 self.tracks.update(n, status="rereading")
 
-    def _track_done(self, gen: int, e: TrackDone, verdict: Any) -> None:
+    def _track_done(self, gen: int, e: TrackRipped) -> None:
         if gen != self._generation:
             return
-        r = e.result
+        r, verdict = e.result, e.verdict
         if e.pass_name == "test":
             self.tracks.update(r.number, status="pending", crc=f"{r.crc32:08X}")
             return

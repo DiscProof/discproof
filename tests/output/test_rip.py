@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 import pytest
 from discs import drive, noise_disc
 from test_album import LENGTHS, release, responses
 
+from discproof.drive.constants import SAMPLES_PER_SECTOR
 from discproof.drive.device import DiscInfo
 from discproof.engine.control import RipControl
 from discproof.engine.profile import DriveProfile, ExtractionSettings
@@ -96,3 +99,34 @@ def test_existing_folder_with_skip_policy_aborts(tmp_path: Path) -> None:
             control=RipControl(),
         )
     assert sorted(first.tracks) == [1, 2, 3]
+
+
+def htoa_disc(level: int) -> tuple[bytes, object]:
+    """Three tracks after a 40-sector hidden track whose audio peaks at ``level``."""
+    audio, toc = noise_disc(LENGTHS, first_start=40)
+    pcm = np.frombuffer(audio, dtype="<i2").copy()
+    hidden = 40 * SAMPLES_PER_SECTOR * 2
+    pcm[:hidden] = 0
+    pcm[:hidden:7] = level
+    return pcm.tobytes(), toc
+
+
+@pytest.mark.parametrize(("level", "warned"), [(0, False), (20, False), (9000, True)])
+def test_hidden_track_note_only_for_real_audio(tmp_path: Path, level: int, warned: bool) -> None:
+    audio, toc = htoa_disc(level)
+    found: list[GapsFound] = []
+
+    def on_event(e: RipEvent) -> None:
+        if isinstance(e, GapsFound):
+            found.append(e)
+
+    settings = ExtractionSettings(tracks=(1,))
+    out = rip(
+        drive(audio, toc),
+        job(tmp_path, toc, extraction=settings),
+        control=RipControl(),
+        on_event=on_event,
+    )
+    assert found[0].results[1].peak == level
+    assert any("hidden track" in n for n in out.report.notes) is warned
+    assert ("hidden track" in out.log.read_text()) is warned
