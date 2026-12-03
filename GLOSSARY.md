@@ -12,6 +12,10 @@ _Avoid_: CD (in code), media
 The album metadata chosen for a **Disc**: artist, title, track names.
 _Avoid_: album info, match
 
+**Identification**:
+Working out which **Release** a **Disc** is, from what the disc itself carries (CD-Text, ISRCs, catalogue number) and what online databases know about it.
+_Avoid_: lookup (that is only the online part), matching
+
 **Rip**:
 The whole job of turning a **Disc** into an **Album folder**: probing gaps, **Extraction**, verification, encoding, tagging, and writing the CUE sheet and log.
 _Avoid_: using "rip" for **Extraction** alone
