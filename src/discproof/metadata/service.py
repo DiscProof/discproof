@@ -10,13 +10,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from discproof.drive.cdtext import CdText
 from discproof.drive.device import DiscInfo
-from discproof.drive.toc import Toc
 from discproof.metadata.coverart import Cover, CoverArtArchive, CoverError, prepare_cover
 from discproof.metadata.discid import mb_disc_id
 from discproof.metadata.discogs import Discogs
-from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
+from discproof.metadata.identify import blank_release, release_from_cdtext
+from discproof.metadata.model import ReleaseMeta, Source
 from discproof.metadata.musicbrainz import MusicBrainz, preselect
 from discproof.metadata.web import ResponseCache, Web, WebError
 
@@ -36,37 +35,6 @@ class LookupResult:
             Source.MUSICBRAINZ,
             Source.DISCOGS,
         )
-
-
-def release_from_cdtext(cdtext: CdText | None, toc: Toc) -> ReleaseMeta | None:
-    if cdtext is None or cdtext.is_empty:
-        return None
-    album = cdtext.album
-    tracks = []
-    for t in toc.audio_tracks:
-        entry = cdtext.track(t.number)
-        tracks.append(
-            TrackMeta(
-                number=t.number,
-                title=entry.title or "",
-                artist=entry.performer or album.performer or "",
-                isrcs=(entry.code,) if entry.code else (),
-            )
-        )
-    return ReleaseMeta(
-        source=Source.CDTEXT,
-        title=album.title or "",
-        artist=album.performer or "",
-        tracks=tracks,
-        genre=cdtext.genre or None,
-        barcode=album.code or None,
-    )
-
-
-def blank_release(toc: Toc) -> ReleaseMeta:
-    """Placeholder the user fills in by hand."""
-    tracks = [TrackMeta(t.number, f"Track {t.number:02d}", "") for t in toc.audio_tracks]
-    return ReleaseMeta(Source.MANUAL, "", "", tracks)
 
 
 class MetadataService:

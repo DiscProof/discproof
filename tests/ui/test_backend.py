@@ -231,7 +231,7 @@ def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: 
     session.read_isrc = read_isrc
     session.read_cdtext = read_cdtext
     if not online:
-        from discproof.metadata.service import blank_release
+        from discproof.metadata.identify import blank_release
 
         kw["metadata"].lookup = lambda disc: LookupResult("x", [blank_release(disc.toc)], 0)
         kw["metadata"].cover = lambda release: None
@@ -333,7 +333,8 @@ def offline_metadata(kw: dict[str, Any], *, delay: float) -> None:
     service, the lookup offers CD-Text if it has been read by the time it looks."""
     import time as _time
 
-    from discproof.metadata.service import LookupResult, blank_release, release_from_cdtext
+    from discproof.metadata.identify import blank_release, release_from_cdtext
+    from discproof.metadata.service import LookupResult
 
     def lookup(disc):  # type: ignore[no-untyped-def]
         _time.sleep(delay)

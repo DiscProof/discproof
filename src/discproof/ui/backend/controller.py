@@ -44,8 +44,9 @@ from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode, Quality
 from discproof.engine.source import AudioSource
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
+from discproof.metadata.identify import blank_release, release_from_cdtext
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
-from discproof.metadata.service import MetadataService, blank_release, release_from_cdtext
+from discproof.metadata.service import MetadataService
 from discproof.metadata.web import ResponseCache, Web
 from discproof.output.album import (
     AlbumOutput,
