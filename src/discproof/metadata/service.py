@@ -11,10 +11,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from discproof.drive.device import DiscInfo
+from discproof.drive.toc import Toc
 from discproof.metadata.coverart import Cover, CoverArtArchive, CoverError, prepare_cover
 from discproof.metadata.discid import mb_disc_id
 from discproof.metadata.discogs import Discogs
-from discproof.metadata.identify import blank_release, release_from_cdtext
+from discproof.metadata.identify import DiscogsQuery, blank_release, release_from_cdtext
 from discproof.metadata.model import ReleaseMeta, Source
 from discproof.metadata.musicbrainz import MusicBrainz, preselect
 from discproof.metadata.web import ResponseCache, Web, WebError
@@ -49,6 +50,29 @@ class MetadataService:
         self.musicbrainz = MusicBrainz(self.web)
         self.caa = CoverArtArchive(self.web)
         self.discogs = Discogs(self.web, discogs_token) if use_discogs else None
+
+    def search_musicbrainz(self, toc: Toc) -> tuple[list[ReleaseMeta], list[str]]:
+        """Releases matching the disc (by disc ID, then by TOC), and any error."""
+        try:
+            return self.musicbrainz.lookup(toc), []
+        except WebError as exc:
+            return [], [f"MusicBrainz: {exc}"]
+
+    def search_discogs(self, query: DiscogsQuery) -> tuple[ReleaseMeta | None, list[str]]:
+        """The Discogs release matching the barcode, else the artist and title; and any
+        error. (None, []) when Discogs is turned off."""
+        if self.discogs is None:
+            return None, []
+        try:
+            found = self.discogs.find(
+                track_count=query.track_count,
+                barcode=query.barcode,
+                artist=query.artist,
+                title=query.title,
+            )
+        except WebError as exc:
+            return None, [f"Discogs: {exc}"]
+        return found, []
 
     def lookup(self, disc: DiscInfo) -> LookupResult:
         toc = disc.toc
