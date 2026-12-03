@@ -157,6 +157,7 @@ class VirtualDrive:
         self.q_error_rate = q_error_rate
         self.q_mode23_rate = q_mode23_rate
         self.stats = VirtualDriveStats()
+        self.ejected = False
         self._rng = np.random.default_rng(seed)
         self._cache: _Segment | None = None
         #: Start misalignment (samples) of each disc read, most recent last.
@@ -181,6 +182,9 @@ class VirtualDrive:
 
     def clock(self) -> float:
         return self.now
+
+    def eject(self) -> None:
+        self.ejected = True
 
     def read_toc(self) -> Toc:
         return self.toc
