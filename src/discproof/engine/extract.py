@@ -31,13 +31,13 @@ from discproof.drive.toc import Toc
 from discproof.engine.events import (
     BlockDone,
     Event,
+    ExtractionFinished,
+    ExtractionResult,
+    ExtractionStarted,
     HtoaInfo,
     PassStarted,
     Progress,
     Retrying,
-    RipFinished,
-    RipResult,
-    RipStarted,
     SectorStatus,
     SpeedChanged,
     SuspiciousPosition,
@@ -157,7 +157,7 @@ class Extractor:
 
     # ------------------------------------------------------------ run
 
-    def run(self) -> RipResult:
+    def run(self) -> ExtractionResult:
         started = self._clock()
         spans = track_spans(self.toc, self.settings)
         runs = _runs(spans)
@@ -165,7 +165,7 @@ class Extractor:
             d1 - d0 for d0, d1, _ in (_drive_range(r, self.profile.read_offset) for r in runs)
         )
         passes = ("test", "copy") if self.settings.test_and_copy else ("copy",)
-        self._emit(RipStarted(tuple(s.number for s in spans), total, passes))
+        self._emit(ExtractionStarted(tuple(s.number for s in spans), total, passes))
         if self.settings.speed is not None:
             self._set_speed(self.settings.speed, "configured read speed")
 
@@ -188,7 +188,7 @@ class Extractor:
             if t is not None:
                 r = _with_test_crc(r, t.crc32)
             tracks.append(r)
-        result = RipResult(
+        result = ExtractionResult(
             tuple(tracks),
             self.settings.mode,
             self.settings.test_and_copy,
@@ -196,7 +196,7 @@ class Extractor:
             self._clock() - started,
             self.reader.reads,
         )
-        self._emit(RipFinished(result))
+        self._emit(ExtractionFinished(result))
         return result
 
     def _pass(

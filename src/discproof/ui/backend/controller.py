@@ -33,11 +33,11 @@ from discproof.drive.sense import DriveError, MediumNotPresentError, NotReadyErr
 from discproof.engine.events import (
     BlockDone,
     Event,
+    ExtractionFinished,
+    ExtractionStarted,
     PassStarted,
     Progress,
     Retrying,
-    RipFinished,
-    RipStarted,
     TrackDone,
 )
 from discproof.engine.extract import Extractor, track_spans
@@ -1110,7 +1110,7 @@ class Backend(QObject):
         elif isinstance(event, TrackDone):
             verdict = writer.verdicts.get(event.result.number)
             self._post(lambda: self._track_done(gen, event, verdict))
-        elif isinstance(event, (Retrying, PassStarted, RipStarted, RipFinished)):
+        elif isinstance(event, (Retrying, PassStarted, ExtractionStarted, ExtractionFinished)):
             self._post(lambda: self._misc_event(gen, event))
 
     def _maps_changed(self, gen: int, touched: set[int]) -> None:

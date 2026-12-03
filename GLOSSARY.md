@@ -1,0 +1,32 @@
+# DiscProof
+
+DiscProof copies audio CDs to verified FLAC files. These are the words the code and the docs use for what it does.
+
+## Language
+
+**Disc**:
+The audio CD in the drive, as described by its table of contents.
+_Avoid_: CD (in code), media
+
+**Release**:
+The album metadata chosen for a **Disc**: artist, title, track names.
+_Avoid_: album info, match
+
+**Rip**:
+The whole job of turning a **Disc** into an **Album folder**: probing gaps, **Extraction**, verification, encoding, tagging, and writing the CUE sheet and log.
+_Avoid_: using "rip" for **Extraction** alone
+
+**Extraction**:
+Reading the audio off the **Disc** and checking it, in one or more passes. One stage of a **Rip**.
+_Avoid_: rip, read
+
+**Album folder**:
+The folder a **Rip** writes its files into, named from the **Release** by the naming template.
+_Avoid_: output dir, target
+
+**Cancelled rip**:
+A **Rip** the user stopped after its **Album folder** was created; whatever was finished stays there, with a log saying the rip was cancelled.
+
+**Aborted rip**:
+A **Rip** that stopped before writing anything, because the user cancelled early or the **Album folder** already existed.
+_Avoid_: failed rip (for these cases)

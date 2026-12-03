@@ -12,9 +12,9 @@ from discproof.drive.toc import Toc
 from discproof.engine.events import (
     BlockDone,
     Event,
+    ExtractionResult,
     Progress,
     Retrying,
-    RipResult,
     SectorStatus,
     SpeedChanged,
     SuspiciousPosition,
@@ -38,7 +38,7 @@ def rip(
     profile: DriveProfile = NO_CACHE,
     settings: ExtractionSettings | None = None,
     toc: Toc | None = None,
-) -> tuple[RipResult, dict[int, bytes], list[Event]]:
+) -> tuple[ExtractionResult, dict[int, bytes], list[Event]]:
     tracks: dict[int, bytes] = {}
     events: list[Event] = []
 
