@@ -214,7 +214,7 @@ def test_sector_map_widens_single_bad_sector(qapp: object) -> None:
     assert len(red) >= 3 and 98 <= red[0] <= 100
 
 
-def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: bool = True):  # type: ignore[no-untyped-def]
+def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None):  # type: ignore[no-untyped-def]
     import time as _time
 
     from discproof.ui.backend.controller import Backend
@@ -235,8 +235,6 @@ def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: 
 
     session.read_isrc = read_isrc
     session.read_cdtext = read_cdtext
-    if not online:
-        offline_metadata(kw, delay=0.0)
     b = Backend(**kw)
     return b, calls
 
@@ -262,20 +260,6 @@ def test_isrc_probe_stops_when_first_tracks_have_none(qapp: object, tmp_path: Pa
 
     _time.sleep(0.4)
     assert calls == [1, 2]
-
-
-def test_late_cdtext_used_when_not_found_online(qapp: object, tmp_path: Path) -> None:
-    from discproof.drive.cdtext import CdText, CdTextEntry
-
-    text = CdText(
-        album=CdTextEntry(title="From CD-Text", performer="Someone"),
-        tracks={1: CdTextEntry(title="One")},
-    )
-    b, _ = slow_backend(tmp_path, isrcs={}, cdtext=text, online=False)
-    b.refreshDrives()
-    wait_until(lambda: b.property("album").get("title") == "From CD-Text", timeout=10)
-    assert b.property("album")["source"] == "CD-Text"
-    assert b.tracks.rows[0].title == "One"
 
 
 def test_unconfigured_drive_uses_drive_list_offset(qapp: object, tmp_path: Path) -> None:
@@ -361,6 +345,9 @@ def test_cdtext_read_during_a_slow_lookup_is_kept(qapp: object, tmp_path: Path) 
     _time.sleep(1.5)  # CD-Text and the lookup have both answered by now
     wait_until(lambda: b.property("state") == "ready")
     assert b.property("album")["title"] == "From CD-Text"
+    assert b.property("album")["source"] == "CD-Text"
+    assert b.tracks.rows[0].title == "One"
+    assert b.property("message") == "Not found online — using CD-Text"
 
 
 def test_edits_made_during_the_lookup_survive_it(qapp: object, tmp_path: Path) -> None:
