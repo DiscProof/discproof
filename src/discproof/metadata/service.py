@@ -1,41 +1,20 @@
-"""Metadata lookup across sources, and cover art.
+"""Online metadata searches, and cover art.
 
-Order: MusicBrainz by disc ID -> MusicBrainz by TOC -> Discogs (by the disc's MCN
-barcode, else CD-Text artist/album) -> CD-Text. A failing source is recorded in
-``errors`` and the next one is tried; the user can always edit everything.
+MusicBrainz is searched by disc ID, then by TOC; Discogs by the disc's MCN barcode,
+else the CD-Text artist and album. Which to ask, when, and what to make of the
+answers is Identification's business (:mod:`discproof.metadata.identify`).
 Cover art: Cover Art Archive (release, then release group) -> Discogs images.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
-from discproof.drive.device import DiscInfo
 from discproof.drive.toc import Toc
 from discproof.metadata.coverart import Cover, CoverArtArchive, CoverError, prepare_cover
-from discproof.metadata.discid import mb_disc_id
 from discproof.metadata.discogs import Discogs
-from discproof.metadata.identify import DiscogsQuery, blank_release, release_from_cdtext
+from discproof.metadata.identify import DiscogsQuery
 from discproof.metadata.model import ReleaseMeta, Source
-from discproof.metadata.musicbrainz import MusicBrainz, preselect
+from discproof.metadata.musicbrainz import MusicBrainz
 from discproof.metadata.web import ResponseCache, Web, WebError
-
-
-@dataclass(slots=True)
-class LookupResult:
-    disc_id: str
-    releases: list[ReleaseMeta]
-    #: Release to preselect in the chooser; None = the user must choose (or edit).
-    preselected: int | None
-    errors: list[str] = field(default_factory=list)
-
-    @property
-    def unambiguous(self) -> bool:
-        """Safe to rip without asking (auto-rip)."""
-        return self.preselected is not None and self.releases[self.preselected].source in (
-            Source.MUSICBRAINZ,
-            Source.DISCOGS,
-        )
 
 
 class MetadataService:
@@ -74,42 +53,6 @@ class MetadataService:
             return None, [f"Discogs: {exc}"]
         return found, []
 
-    def lookup(self, disc: DiscInfo) -> LookupResult:
-        toc = disc.toc
-        result = LookupResult(mb_disc_id(toc), [], None)
-        try:
-            result.releases = self.musicbrainz.lookup(toc)
-        except WebError as exc:
-            result.errors.append(f"MusicBrainz: {exc}")
-
-        cdtext = release_from_cdtext(disc.cdtext, toc)
-        if not result.releases and self.discogs is not None:
-            try:
-                found = self.discogs.find(
-                    track_count=len(toc.audio_tracks),
-                    barcode=disc.mcn,
-                    artist=cdtext.artist if cdtext else None,
-                    title=cdtext.title if cdtext else None,
-                )
-            except WebError as exc:
-                result.errors.append(f"Discogs: {exc}")
-                found = None
-            if found:
-                result.releases.append(found)
-        if cdtext is not None:
-            result.releases.append(cdtext)
-        if not result.releases:
-            result.releases.append(blank_release(toc))
-
-        _apply_disc_isrcs(result.releases, disc)
-        online = [r for r in result.releases if r.source in (Source.MUSICBRAINZ, Source.DISCOGS)]
-        pick = preselect(online, disc.mcn) if online else None
-        if pick is not None:
-            result.preselected = result.releases.index(online[pick])
-        elif not online:
-            result.preselected = 0  # CD-Text or blank: nothing to choose between
-        return result
-
     def cover(self, release: ReleaseMeta) -> Cover | None:
         """Front cover for the release, prepared for output; None if none found."""
         urls: list[str] = []
@@ -141,12 +84,3 @@ class MetadataService:
             except (WebError, CoverError):
                 continue
         return None
-
-
-def _apply_disc_isrcs(releases: list[ReleaseMeta], disc: DiscInfo) -> None:
-    """ISRCs read from the disc itself are authoritative: put them first."""
-    for r in releases:
-        for t in r.tracks:
-            code = disc.isrcs.get(t.number)
-            if code:
-                t.isrcs = (code, *(i for i in t.isrcs if i != code))

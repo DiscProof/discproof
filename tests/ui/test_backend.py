@@ -147,17 +147,23 @@ def test_settings_persist(backend: Any) -> None:
     assert saved.flac_level == 5 and saved.quality == "high"  # "bogus" fell back to default
 
 
-def test_release_choice(backend: Any) -> None:
+def test_release_choice(qapp: object) -> None:
     from dataclasses import replace
 
-    first = backend._releases[0]
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+
+    kw = demo_backend_kwargs(speed=0)
+    first = replace(kw["metadata"].release, exact=False)
     second = replace(
-        first, title="Estuary Sessions (Deluxe)", exact=False, tracks=list(first.tracks)
+        first, title="Estuary Sessions (Deluxe)", tracks=[replace(t) for t in first.tracks]
     )
+    kw["metadata"].search_musicbrainz = lambda toc: ([first, second], [])
+    backend = Backend(**kw)
     asked: list[bool] = []
     backend.chooseReleaseRequested.connect(lambda: asked.append(True))
-    backend._lookup_done(backend._generation, [first, second], None, [])
-    assert prop(backend, "needsChoice") and asked
+    backend.refreshDrives()
+    wait_until(lambda: prop(backend, "needsChoice") and asked)
     backend.chooseRelease(1)
     assert prop(backend, "album")["title"] == "Estuary Sessions (Deluxe)"
     assert not prop(backend, "needsChoice")
@@ -211,7 +217,6 @@ def test_sector_map_widens_single_bad_sector(qapp: object) -> None:
 def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: bool = True):  # type: ignore[no-untyped-def]
     import time as _time
 
-    from discproof.metadata.service import LookupResult
     from discproof.ui.backend.controller import Backend
     from discproof.ui.backend.demo import demo_backend_kwargs
 
@@ -231,10 +236,7 @@ def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: 
     session.read_isrc = read_isrc
     session.read_cdtext = read_cdtext
     if not online:
-        from discproof.metadata.identify import blank_release
-
-        kw["metadata"].lookup = lambda disc: LookupResult("x", [blank_release(disc.toc)], 0)
-        kw["metadata"].cover = lambda release: None
+        offline_metadata(kw, delay=0.0)
     b = Backend(**kw)
     return b, calls
 
@@ -329,23 +331,18 @@ def cdtext_sample():  # type: ignore[no-untyped-def]
 
 
 def offline_metadata(kw: dict[str, Any], *, delay: float) -> None:
-    """Nothing is found online, and the answer takes ``delay`` seconds. Like the real
-    service, the lookup offers CD-Text if it has been read by the time it looks."""
+    """Nothing is found online; MusicBrainz takes ``delay`` seconds to say so."""
     import time as _time
 
-    from discproof.metadata.identify import blank_release, release_from_cdtext
-    from discproof.metadata.service import LookupResult
-
-    def lookup(disc):  # type: ignore[no-untyped-def]
+    def search_musicbrainz(toc):  # type: ignore[no-untyped-def]
         _time.sleep(delay)
-        found = release_from_cdtext(disc.cdtext, disc.toc)
-        return LookupResult("x", [found or blank_release(disc.toc)], 0)
+        return [], []
 
-    kw["metadata"].lookup = lookup
+    kw["metadata"].search_musicbrainz = search_musicbrainz
+    kw["metadata"].search_discogs = lambda query: (None, [])
     kw["metadata"].cover = lambda release: None
 
 
-@pytest.mark.xfail(strict=True, reason="late CD-Text is overwritten by the lookup")
 def test_cdtext_read_during_a_slow_lookup_is_kept(qapp: object, tmp_path: Path) -> None:
     """CD-Text arrives (0.3 s) while the online lookup is still running (1 s)."""
     import time as _time
@@ -366,7 +363,6 @@ def test_cdtext_read_during_a_slow_lookup_is_kept(qapp: object, tmp_path: Path) 
     assert b.property("album")["title"] == "From CD-Text"
 
 
-@pytest.mark.xfail(strict=True, reason="the lookup overwrites edits")
 def test_edits_made_during_the_lookup_survive_it(qapp: object, tmp_path: Path) -> None:
     import time as _time
 
@@ -376,13 +372,13 @@ def test_edits_made_during_the_lookup_survive_it(qapp: object, tmp_path: Path) -
     kw = demo_backend_kwargs(speed=0)
     session = kw["drive_factory"]("x")
     session.read_isrc = lambda track: None
-    real = kw["metadata"].lookup
+    real = kw["metadata"].search_musicbrainz
 
-    def slow(disc):  # type: ignore[no-untyped-def]
+    def slow(toc):  # type: ignore[no-untyped-def]
         _time.sleep(0.6)
-        return real(disc)
+        return real(toc)
 
-    kw["metadata"].lookup = slow
+    kw["metadata"].search_musicbrainz = slow
     b = Backend(**kw)
     b.refreshDrives()
     wait_until(lambda: b.property("album").get("present") is True)
@@ -393,7 +389,6 @@ def test_edits_made_during_the_lookup_survive_it(qapp: object, tmp_path: Path) -
     assert b.property("album")["title"] == "Typed by hand"
 
 
-@pytest.mark.xfail(strict=True, reason="auto-rips on CD-Text")
 def test_cdtext_alone_does_not_auto_rip(qapp: object, tmp_path: Path) -> None:
     import time as _time
 

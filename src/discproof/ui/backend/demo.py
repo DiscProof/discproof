@@ -23,8 +23,8 @@ from discproof.drive.enumerate import DriveInfo
 from discproof.drive.toc import Toc
 from discproof.engine.virtual import VirtualDrive, make_toc
 from discproof.metadata.coverart import Cover, prepare_cover
+from discproof.metadata.identify import DiscogsQuery
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
-from discproof.metadata.service import LookupResult
 from discproof.verify.accuraterip import (
     ArDiscId,
     ArEntry,
@@ -160,9 +160,12 @@ class DemoMetadata:
             exact=True,
         )
 
-    def lookup(self, disc: DiscInfo) -> LookupResult:
+    def search_musicbrainz(self, toc: Toc) -> tuple[list[ReleaseMeta], list[str]]:
         time.sleep(0.4)
-        return LookupResult("demo", [self.release], 0)
+        return [self.release], []
+
+    def search_discogs(self, query: DiscogsQuery) -> tuple[ReleaseMeta | None, list[str]]:
+        return None, []
 
     def cover(self, release: ReleaseMeta) -> Cover | None:
         time.sleep(0.3)
