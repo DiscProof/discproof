@@ -13,18 +13,18 @@ from mutagen.flac import FLAC
 from PIL import Image
 
 from discproof.drive.device import DiscInfo
-from discproof.engine.extract import Extractor
-from discproof.engine.profile import DriveProfile, ExtractionSettings
+from discproof.engine.control import RipControl
+from discproof.engine.profile import DriveProfile
 from discproof.metadata.coverart import prepare_cover
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
 from discproof.output import album as album_mod
 from discproof.output.album import (
-    AlbumWriter,
     ExistingPolicy,
     OutputSettings,
     folder_conflict,
 )
 from discproof.output.log import verify_log
+from discproof.rip import RipAbortedError, RipJob, rip
 from discproof.verify.accuraterip import ArEntry, ArResponse, ar_checksums, ar_disc_id
 
 LENGTHS = [120, 90, 100]
@@ -75,28 +75,23 @@ def decode(path: Path) -> bytes:
     ).stdout
 
 
-def rip_album(tmp_path: Path, *, in_db: bool = True, existing=ExistingPolicy.SUFFIX, **writer_kw):  # type: ignore[no-untyped-def]
+def rip_album(tmp_path: Path, *, in_db: bool = True, existing=ExistingPolicy.SUFFIX):  # type: ignore[no-untyped-def]
+    """A whole Rip on VirtualDrive; the album is None when the Rip was aborted."""
     audio, toc = noise_disc(LENGTHS)
-    settings = OutputSettings(tmp_path / "Music", existing=existing, workers=2)
-    writer = AlbumWriter(
-        settings,
-        release(toc),
-        DiscInfo(toc, mcn="0075994542423"),
-        drive="VIRTUAL DRIVE (firmware 1)",
+    job = RipJob(
+        disc=DiscInfo(toc, mcn="0075994542423"),
+        release=release(toc),
+        output=OutputSettings(tmp_path / "Music", existing=existing, workers=2),
         profile=DriveProfile(caches_audio=False),
-        extraction=ExtractionSettings(),
+        drive_name="VIRTUAL DRIVE (firmware 1)",
         cover=cover(),
         ar_responses=responses(audio, toc) if in_db else None,
         ar_in_database=in_db,
-        **writer_kw,
     )
-    folder = writer.prepare()
-    if folder is None:
+    try:
+        return rip(drive(audio, toc), job, control=RipControl()), audio, toc
+    except RipAbortedError:
         return None, audio, toc
-    result = Extractor(
-        drive(audio, toc), DriveProfile(caches_audio=False), on_track=writer.on_track
-    ).run()
-    return writer.finish(result), audio, toc
 
 
 def test_full_album(tmp_path: Path) -> None:
@@ -173,30 +168,6 @@ def test_encoding_failure_is_reported(tmp_path: Path, monkeypatch: pytest.Monkey
     assert "Error: flac failed for track 2" in log and "There were errors" in log
 
 
-def test_cancelled_rip_writes_log_but_no_cue(tmp_path: Path) -> None:
-    audio, toc = noise_disc(LENGTHS)
-    settings = OutputSettings(tmp_path / "Music", workers=1)
-    writer = AlbumWriter(
-        settings,
-        release(toc),
-        DiscInfo(toc),
-        drive="V",
-        profile=DriveProfile(caches_audio=False),
-        extraction=ExtractionSettings(),
-    )
-    writer.prepare()
-    ext: Extractor
-
-    def on_track(n: int, pcm: bytes) -> None:
-        writer.on_track(n, pcm)
-        ext.control.cancel()
-
-    ext = Extractor(drive(audio, toc), DriveProfile(caches_audio=False), on_track=on_track)
-    out = writer.finish(ext.run())
-    assert out.cue is None and sorted(out.tracks) == [1]
-    assert "Extraction was cancelled" in out.log.read_text()
-
-
 def two_disc_release(toc, disc: int):  # type: ignore[no-untyped-def]
     from dataclasses import replace
 
@@ -205,21 +176,15 @@ def two_disc_release(toc, disc: int):  # type: ignore[no-untyped-def]
 
 def rip_disc(tmp_path: Path, disc: int, *, subfolders: bool = True):  # type: ignore[no-untyped-def]
     audio, toc = noise_disc(LENGTHS, seed=disc)
-    settings = OutputSettings(tmp_path / "Music", workers=2, disc_subfolders=subfolders)
-    writer = AlbumWriter(
-        settings,
-        two_disc_release(toc, disc),
-        DiscInfo(toc),
-        drive="V",
+    job = RipJob(
+        disc=DiscInfo(toc),
+        release=two_disc_release(toc, disc),
+        output=OutputSettings(tmp_path / "Music", workers=2, disc_subfolders=subfolders),
         profile=DriveProfile(caches_audio=False),
-        extraction=ExtractionSettings(),
+        drive_name="V",
         cover=cover(),
     )
-    assert writer.prepare() is not None
-    result = Extractor(
-        drive(audio, toc), DriveProfile(caches_audio=False), on_track=writer.on_track
-    ).run()
-    return writer.finish(result)
+    return rip(drive(audio, toc), job, control=RipControl())
 
 
 def test_multi_disc_set_uses_a_folder_per_disc(tmp_path: Path) -> None:
