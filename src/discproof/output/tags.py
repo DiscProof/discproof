@@ -15,16 +15,17 @@ from mutagen.flac import FLAC, Picture
 from discproof import APP_NAME
 from discproof.metadata.coverart import Cover
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
+from discproof.output.outcome import TrackAr
 
 Tags = dict[str, list[str]]
 
 
-def ar_comment(confidence: int | None, in_database: bool | None) -> str:
-    if confidence:
+def ar_comment(ar: TrackAr, confidence: int = 0) -> str:
+    if ar is TrackAr.ACCURATE:
         return f"Ripped with {APP_NAME}, AccurateRip confidence {confidence}"
-    if in_database is False:
+    if ar is TrackAr.NOT_IN_DATABASE:
         return f"Ripped with {APP_NAME}, not in AccurateRip database"
-    if in_database:
+    if ar is TrackAr.NOT_ACCURATE:
         return f"Ripped with {APP_NAME}, not verified by AccurateRip"
     return f"Ripped with {APP_NAME}"
 
@@ -34,8 +35,8 @@ def build_tags(
     track: TrackMeta,
     *,
     disc_id: str | None = None,
-    ar_confidence: int | None = None,
-    ar_in_database: bool | None = None,
+    ar: TrackAr = TrackAr.NOT_CHECKED,
+    ar_confidence: int = 0,
 ) -> Tags:
     tags: Tags = {}
 
@@ -70,7 +71,7 @@ def build_tags(
     elif release.source is Source.DISCOGS:
         put("DISCOGS_RELEASE_ID", release.release_id)
     put("MUSICBRAINZ_DISCID", disc_id)
-    put("COMMENT", ar_comment(ar_confidence, ar_in_database))
+    put("COMMENT", ar_comment(ar, ar_confidence))
     return tags
 
 

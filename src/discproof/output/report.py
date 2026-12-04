@@ -9,7 +9,8 @@ from discproof.drive.toc import Toc
 from discproof.engine.events import TrackResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings
 from discproof.metadata.model import ReleaseMeta
-from discproof.verify.accuraterip import TrackVerdict
+from discproof.output.outcome import RipOutcome, TrackAr, rip_outcome, track_ar
+from discproof.verify.accuraterip import ArLookup, TrackVerdict
 from discproof.verify.offsets import OffsetMatch
 
 
@@ -50,8 +51,7 @@ class AlbumReport:
     mb_disc_id: str
     cddb_id: int
     ar_disc: str | None = None  # dBAR-... file name
-    ar_in_database: bool | None = None  # None: not checked
-    ar_error: str | None = None
+    ar_lookup: ArLookup = field(default_factory=ArLookup)
     pressings: tuple[OffsetMatch, ...] = ()
     mcn: str | None = None
     flac_level: int = 8
@@ -62,3 +62,11 @@ class AlbumReport:
     @property
     def ok(self) -> bool:
         return not self.cancelled and all(t.ok for t in self.tracks)
+
+    def track_ar(self, track: TrackReport) -> TrackAr:
+        return track_ar(track.number, track.ar, self.ar_lookup)
+
+    @property
+    def outcome(self) -> RipOutcome:
+        """The outcome as far as the report knows it (the album may add errors)."""
+        return rip_outcome(self)

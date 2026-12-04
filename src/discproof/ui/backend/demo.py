@@ -28,6 +28,7 @@ from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
 from discproof.verify.accuraterip import (
     ArDiscId,
     ArEntry,
+    ArLookup,
     ArResponse,
     ar_checksums,
     ar_disc_id,
@@ -185,6 +186,9 @@ class DemoAccurateRip:
 
     def lookup(self, disc: ArDiscId, *, refresh: bool = False) -> list[ArResponse] | None:
         return self.responses
+
+    def fetch(self, disc: ArDiscId) -> ArLookup:
+        return ArLookup.found(self.responses)
 
 
 def demo_backend_kwargs(*, speed: float = 12.0) -> dict[str, Any]:

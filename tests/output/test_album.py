@@ -25,7 +25,13 @@ from discproof.output.album import (
 )
 from discproof.output.log import verify_log
 from discproof.rip import RipAbortedError, RipJob, rip
-from discproof.verify.accuraterip import ArEntry, ArResponse, ar_checksums, ar_disc_id
+from discproof.verify.accuraterip import (
+    ArEntry,
+    ArLookup,
+    ArResponse,
+    ar_checksums,
+    ar_disc_id,
+)
 
 LENGTHS = [120, 90, 100]
 
@@ -85,8 +91,7 @@ def rip_album(tmp_path: Path, *, in_db: bool = True, existing=ExistingPolicy.SUF
         profile=DriveProfile(caches_audio=False),
         drive_name="VIRTUAL DRIVE (firmware 1)",
         cover=cover(),
-        ar_responses=responses(audio, toc) if in_db else None,
-        ar_in_database=in_db,
+        ar=ArLookup.found(responses(audio, toc)) if in_db else ArLookup.absent(),
     )
     try:
         return rip(drive(audio, toc), job, control=RipControl()), audio, toc

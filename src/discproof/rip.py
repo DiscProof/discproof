@@ -24,7 +24,8 @@ from discproof.engine.source import AudioSource
 from discproof.metadata.coverart import Cover
 from discproof.metadata.model import ReleaseMeta
 from discproof.output.album import AlbumOutput, AlbumWriter, OutputSettings
-from discproof.verify.accuraterip import ArResponse, TrackVerdict
+from discproof.output.outcome import TrackAr, track_ar
+from discproof.verify.accuraterip import ArLookup, TrackVerdict
 
 log = logging.getLogger(__name__)
 
@@ -46,9 +47,7 @@ class RipJob:
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
     drive_name: str = ""
     cover: Cover | None = None
-    ar_responses: list[ArResponse] | None = None
-    ar_in_database: bool | None = None
-    ar_error: str | None = None
+    ar: ArLookup = field(default_factory=ArLookup)
     detect_gaps: bool = True
     eject: bool = False
 
@@ -74,12 +73,13 @@ class GapsFound:
 
 @dataclass(frozen=True, slots=True)
 class TrackRipped:
-    """A track finished a pass. ``verdict`` is its AccurateRip verdict (copy pass only,
-    None when the disc was not checked)."""
+    """A track finished a pass. ``verdict`` is its AccurateRip verdict and ``ar`` what
+    that verdict means (copy pass only: the test pass is not verified)."""
 
     pass_name: str
     result: TrackResult
     verdict: TrackVerdict | None
+    ar: TrackAr = TrackAr.NOT_CHECKED
 
 
 #: The engine's events (with TrackDone replaced by TrackRipped) plus the Rip's own.
@@ -120,9 +120,7 @@ def rip(
         profile=job.profile,
         extraction=job.extraction,
         cover=job.cover,
-        ar_responses=job.ar_responses,
-        ar_in_database=job.ar_in_database,
-        ar_error=job.ar_error,
+        ar=job.ar,
         pregaps=pregaps,
         gap_peaks=peaks,
         notes=notes,
@@ -135,8 +133,12 @@ def rip(
             # The Extractor hands the copy pass's audio to on_track before emitting
             # TrackDone, so the verdict is ready here.
             n = event.result.number
-            verdict = writer.verdicts.get(n) if event.pass_name == "copy" else None
-            on_event(TrackRipped(event.pass_name, event.result, verdict))
+            if event.pass_name == "copy":
+                verdict = writer.verdicts.get(n)
+                ar = track_ar(n, verdict, job.ar)
+                on_event(TrackRipped(event.pass_name, event.result, verdict, ar))
+            else:
+                on_event(TrackRipped(event.pass_name, event.result, None))
         else:
             on_event(event)
 

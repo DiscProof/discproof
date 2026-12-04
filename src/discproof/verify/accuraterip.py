@@ -15,6 +15,7 @@ the last track.
 from __future__ import annotations
 
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -181,6 +182,34 @@ class ArResponse:
     id2: int
     cddb: int
     tracks: tuple[ArEntry, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ArLookup:
+    """What AccurateRip said about a disc before the Rip: its responses (the disc is
+    in the database), that it does not know the disc, or why it could not be asked.
+    ``ArLookup()`` means it was not asked at all."""
+
+    responses: tuple[ArResponse, ...] | None = None  # set only when in the database
+    checked: bool = False
+    error: str | None = None
+
+    @classmethod
+    def found(cls, responses: Sequence[ArResponse]) -> ArLookup:
+        return cls(tuple(responses), checked=True)
+
+    @classmethod
+    def absent(cls) -> ArLookup:
+        return cls(None, checked=True)
+
+    @classmethod
+    def failed(cls, error: str) -> ArLookup:
+        return cls(None, checked=False, error=error)
+
+    @property
+    def in_database(self) -> bool | None:
+        """True or False once AccurateRip answered; None when it was not asked."""
+        return self.responses is not None if self.checked else None
 
 
 class ArFormatError(ValueError):

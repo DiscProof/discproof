@@ -19,6 +19,7 @@ from discproof.output.encoder import (
     add_replaygain,
     encode,
 )
+from discproof.output.outcome import TrackAr
 from discproof.output.tags import build_tags, write_tags
 
 
@@ -72,7 +73,7 @@ MB = ReleaseMeta(
 
 def test_encode_is_bit_exact_and_tagged(tmp_path: Path) -> None:
     pcm = noise(2.5)
-    tags = build_tags(MB, MB.tracks[0], disc_id="DISC", ar_confidence=12, ar_in_database=True)
+    tags = build_tags(MB, MB.tracks[0], disc_id="DISC", ar=TrackAr.ACCURATE, ar_confidence=12)
     out = encode(EncodeJob(1, pcm, tmp_path / "a" / "01 - Slate.flac", tags, cover()))
     assert out.path.exists() and not list(tmp_path.rglob(f"*{PARTIAL_SUFFIX}"))
     assert decode(out.path) == pcm
@@ -89,7 +90,7 @@ def test_encode_is_bit_exact_and_tagged(tmp_path: Path) -> None:
 
 def test_tag_mapping_variants() -> None:
     discogs = ReleaseMeta(Source.DISCOGS, "X", "Y", [TrackMeta(1, "t", "")], release_id="42")
-    tags = build_tags(discogs, discogs.tracks[0], ar_in_database=False)
+    tags = build_tags(discogs, discogs.tracks[0], ar=TrackAr.NOT_IN_DATABASE)
     assert tags["DISCOGS_RELEASE_ID"] == ["42"] and "MUSICBRAINZ_ALBUMID" not in tags
     assert tags["ARTIST"] == ["Y"]  # falls back to the album artist
     assert tags["COMMENT"] == ["Ripped with DiscProof, not in AccurateRip database"]
@@ -133,3 +134,17 @@ def test_pool_and_replaygain(tmp_path: Path) -> None:
     tags = FLAC(str(ok[0].path))
     for key in ("REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_TRACK_PEAK"):
         assert key in tags
+
+
+@pytest.mark.parametrize(
+    ("ar", "comment"),
+    [
+        (TrackAr.ACCURATE, "Ripped with DiscProof, AccurateRip confidence 12"),
+        (TrackAr.NOT_ACCURATE, "Ripped with DiscProof, not verified by AccurateRip"),
+        (TrackAr.NOT_IN_DATABASE, "Ripped with DiscProof, not in AccurateRip database"),
+        (TrackAr.NOT_CHECKED, "Ripped with DiscProof"),
+        (TrackAr.NOT_APPLICABLE, "Ripped with DiscProof"),  # the hidden track
+    ],
+)
+def test_comment_says_what_the_log_says(ar: TrackAr, comment: str) -> None:
+    assert build_tags(MB, MB.tracks[0], ar=ar, ar_confidence=12)["COMMENT"] == [comment]
