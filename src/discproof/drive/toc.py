@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from discproof.drive.constants import (
     CTRL_COPY_PERMITTED,
     CTRL_DATA,
-    CTRL_FOUR_CHANNEL,
     CTRL_PREEMPHASIS,
     SESSION_GAP,
 )
@@ -48,10 +47,6 @@ class Track:
     @property
     def copy_permitted(self) -> bool:
         return bool(self.control & CTRL_COPY_PERMITTED)
-
-    @property
-    def four_channel(self) -> bool:
-        return self.is_audio and bool(self.control & CTRL_FOUR_CHANNEL)
 
 
 @dataclass(frozen=True, slots=True)

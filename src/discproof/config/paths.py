@@ -73,9 +73,3 @@ def data_dir() -> Path:
 
 def cache_dir() -> Path:
     return _xdg("XDG_CACHE_HOME", ".cache")
-
-
-def ensure_dirs() -> None:
-    """Create all application directories (idempotent)."""
-    for d in (config_dir(), data_dir(), cache_dir()):
-        d.mkdir(parents=True, exist_ok=True)

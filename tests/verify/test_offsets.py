@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from arbin import verify_rip
 from discs import drive, noise_disc
 
 from discproof.drive.constants import SECTOR_SIZE
@@ -19,12 +20,11 @@ from discproof.verify.accuraterip import (
     ar_disc_id,
 )
 from discproof.verify.offsets import (
-    detected_drive_offset,
     find_drive_offset,
     offset_candidates,
     parse_drive_offsets,
 )
-from discproof.verify.verify import detect_offset_from_disc, offset_test_tracks, verify_rip
+from discproof.verify.verify import detect_offset_from_disc, offset_test_tracks
 
 FIXTURE = Path(__file__).parent / "fixtures" / "driveoffsets.htm"
 LENGTHS = [200, 150, 120, 180, 160]
@@ -107,7 +107,7 @@ def test_detect_drive_offset_from_disc(offset: int) -> None:
     matches = detect_offset_from_disc(
         source, toc, responses_for(audio, toc), DriveProfile(caches_audio=False)
     )
-    assert detected_drive_offset(matches) == offset
+    assert offset_candidates(matches) == [offset]
     assert matches[0].tracks == tuple(offset_test_tracks(toc))
 
 
@@ -117,7 +117,7 @@ def test_disc_not_matching_database_gives_no_offset() -> None:
     matches = detect_offset_from_disc(
         drive(audio, toc), toc, responses_for(other, toc), DriveProfile()
     )
-    assert detected_drive_offset(matches) is None
+    assert offset_candidates(matches) == []
 
 
 def test_disc_with_several_pressings_is_ambiguous() -> None:
@@ -127,7 +127,6 @@ def test_disc_with_several_pressings_is_ambiguous() -> None:
     responses = responses_for(audio, toc) + responses_for(shifted(audio, -646), toc)
     matches = detect_offset_from_disc(drive(audio, toc, offset=6), toc, responses, DriveProfile())
     assert offset_candidates(matches) == [6, 652]
-    assert detected_drive_offset(matches) is None
 
 
 def test_offset_test_tracks_avoid_disc_edges() -> None:
@@ -149,18 +148,17 @@ def rip_tracks(audio: bytes, toc: Toc, **kw: object) -> dict[int, bytes]:
 def test_verify_accurate_rip() -> None:
     audio, toc = noise_disc(LENGTHS)
     report = verify_rip(toc, rip_tracks(audio, toc), responses_for(audio, toc))
-    assert report.accurate
-    assert report.summary() == "All 5 tracks accurately ripped"
+    assert report.in_database and sorted(report.tracks) == [1, 2, 3, 4, 5]
+    assert all(v.accurate for v in report.tracks.values())
     v = report.tracks[3]
-    assert v.v1_confidence == 9 and v.v2_confidence == 7
-    assert v.describe() == "Accurately ripped (confidence 9) [v1+v2]"
+    assert v.v1_confidence == 9 and v.v2_confidence == 7 and v.versions == "v1+v2"
 
 
 def test_verify_not_in_database() -> None:
     audio, toc = noise_disc(LENGTHS)
     report = verify_rip(toc, rip_tracks(audio, toc), None)
-    assert not report.accurate and not report.in_database
-    assert report.summary() == "Disc not present in the AccurateRip database"
+    assert not report.in_database
+    assert not any(v.accurate for v in report.tracks.values())
 
 
 def test_verify_damaged_track_is_not_accurate() -> None:
@@ -170,9 +168,8 @@ def test_verify_damaged_track_is_not_accurate() -> None:
     t3[1000] ^= 0xFF
     tracks[3] = bytes(t3)
     report = verify_rip(toc, tracks, responses_for(audio, toc))
-    assert not report.accurate
     assert [n for n, v in report.tracks.items() if not v.accurate] == [3]
-    assert report.tracks[3].describe() == "Not accurate (database confidence 9)"
+    assert report.tracks[3].max_confidence == 9
 
 
 def test_other_pressing_detected_by_offset() -> None:
@@ -182,7 +179,6 @@ def test_other_pressing_detected_by_offset() -> None:
     # pressing matches when reading 120 samples earlier: -120.
     pressing = shifted(audio, 120)
     report = verify_rip(toc, rip_tracks(audio, toc), responses_for(pressing, toc))
-    assert not report.accurate
+    assert not any(v.accurate for v in report.tracks.values())
     assert report.pressings and report.pressings[0].offset == -120
     assert set(report.pressings[0].tracks) >= {2, 3, 4}
-    assert "offset -120" in report.summary()

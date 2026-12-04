@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from discproof.drive.constants import SUBQ_SIZE
 from discproof.drive.crc import cd_crc16
 from discproof.drive.msf import bcd_to_int, msf_to_frames, msf_to_lba
 
@@ -67,7 +66,3 @@ def parse_q(q: bytes) -> QPosition | QOther | None:
     except ValueError:
         return None
     return None
-
-
-def split_q_records(blob: bytes) -> list[bytes]:
-    return [blob[i : i + SUBQ_SIZE] for i in range(0, len(blob) - SUBQ_SIZE + 1, SUBQ_SIZE)]

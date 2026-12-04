@@ -44,7 +44,7 @@ from discproof.engine.events import (
     TrackDone,
     TrackResult,
 )
-from discproof.engine.pcm import TrackChecksum, peak
+from discproof.engine.pcm import TrackChecksum, as_samples, peak
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode
 from discproof.engine.reader import Block, BoolArray, Reader
 from discproof.engine.source import AudioSource
@@ -340,8 +340,8 @@ class Extractor:
         if not self.profile.fast_path:
             self.reader.defeat_cache(lba, n)
             r2 = self.reader.read(lba, n, self._known.get)
-            a = np.frombuffer(r1.audio, dtype="<u4").reshape(n, SAMPLES_PER_SECTOR)
-            b = np.frombuffer(r2.audio, dtype="<u4").reshape(n, SAMPLES_PER_SECTOR)
+            a = as_samples(r1.audio).reshape(n, SAMPLES_PER_SECTOR)
+            b = as_samples(r2.audio).reshape(n, SAMPLES_PER_SECTOR)
             bad |= self._flagged(r2) | (a != b).any(axis=1)
 
         data: list[bytes] = []

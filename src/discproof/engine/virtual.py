@@ -42,6 +42,7 @@ from discproof.drive.device import SectorRead
 from discproof.drive.msf import frames_to_msf, int_to_bcd, lba_to_msf
 from discproof.drive.sense import IllegalRequestError, MediumError, Sense
 from discproof.drive.toc import Toc, Track
+from discproof.engine.pcm import as_samples
 
 _READ_CD = 0xBE
 _LBA_OUT_OF_RANGE = Sense(0x5, 0x21, 0x00)
@@ -130,7 +131,7 @@ class VirtualDrive:
         if len(audio) % SECTOR_SIZE:
             raise ValueError("disc image must be a whole number of sectors")
         self.toc = toc
-        self._disc = np.frombuffer(audio, dtype="<u4")
+        self._disc = as_samples(audio)
         self.offset = offset
         self.overread_leadin = overread_leadin
         self.overread_leadout = overread_leadout
