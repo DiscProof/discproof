@@ -4,6 +4,7 @@ vendor + model + firmware (as INQUIRY reports them)."""
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from enum import Enum
 from pathlib import Path
@@ -59,16 +60,21 @@ class DriveRecord:
         return changed
 
     def confirmed_offset(self) -> int | None:
-        votes: dict[int, int] = {}
-        for offs in self.offset_observations.values():
-            for o in offs:
-                votes[o] = votes.get(o, 0) + 1
-        agreed = [o for o, n in votes.items() if n >= OFFSET_CONFIRMATIONS]
-        return agreed[0] if len(agreed) == 1 else None
+        return confirmed_offset(self.offset_observations)
 
     def set_offset(self, offset: int, source: OffsetSource) -> None:
         self.profile = replace(self.profile, read_offset=offset)
         self.offset_source = source
+
+
+def confirmed_offset(observations: Mapping[str, Sequence[int]]) -> int | None:
+    """The one offset that OFFSET_CONFIRMATIONS different discs share, if any."""
+    votes: dict[int, int] = {}
+    for offs in observations.values():
+        for o in offs:
+            votes[o] = votes.get(o, 0) + 1
+    agreed = [o for o, n in votes.items() if n >= OFFSET_CONFIRMATIONS]
+    return agreed[0] if len(agreed) == 1 else None
 
 
 def drive_key(vendor: str, model: str, firmware: str) -> str:

@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +50,7 @@ from discproof.engine.events import (
 )
 from discproof.engine.extract import track_spans
 from discproof.engine.gaps import GapResult
-from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode, Quality
+from discproof.engine.profile import DriveProfile, Mode
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
 from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
@@ -59,7 +59,6 @@ from discproof.metadata.web import ResponseCache, Web
 from discproof.output.album import (
     AlbumOutput,
     ExistingPolicy,
-    OutputSettings,
     folder_conflict,
     track_name,
 )
@@ -79,8 +78,8 @@ from discproof.ui.backend.images import CoverProvider, SectorMaps
 from discproof.ui.backend.models import TrackModel, TrackRow
 from discproof.ui.backend.notify import notify
 from discproof.verify.accuraterip import ArLookup, ar_disc_id
-from discproof.verify.offsets import find_drive_offset
-from discproof.verify.online import AccurateRipClient, OnlineError, drive_offset_list
+from discproof.verify.calibration import ListedOffset, listed_offset
+from discproof.verify.online import AccurateRipClient, drive_offset_list
 
 log = logging.getLogger(__name__)
 
@@ -167,6 +166,7 @@ class Backend(QObject):
         self._cover: Cover | None = None
         self._cover_serial = 0
         self._ar = ArLookup()
+        self._pending_mode: Mode | None = None  # this rip's mode override, while asking
         self._rip: dict[str, Any] = {"active": False}
         self._results: dict[str, Any] = {"visible": False}
         self._rip_control: RipControl | None = None
@@ -279,7 +279,7 @@ class Backend(QObject):
     results = Property("QVariantMap", _get_results, notify=resultsChanged)
 
     def _get_settings(self) -> dict[str, Any]:
-        return asdict(self._settings)
+        return self._settings.to_dict()
 
     settings = Property("QVariantMap", _get_settings, notify=settingsChanged)
 
@@ -388,6 +388,7 @@ class Backend(QObject):
         self._cover = None
         self.cover_provider.set_jpeg(None)
         self._ar = ArLookup()
+        self._pending_mode = None
         self._results = {"visible": False}
         self.tracks.reset([])
         self.albumChanged.emit()
@@ -513,7 +514,7 @@ class Backend(QObject):
         the wizard confirms it (the list is downloaded at most monthly)."""
 
         def work() -> None:
-            offset, _ = self.drive_list_offset()
+            offset = self.drive_list_offset().offset
             if offset is not None:
                 self._post(lambda: self._list_offset_found(record, offset))
 
@@ -784,20 +785,10 @@ class Backend(QObject):
 
     @Slot(str, "QVariant")
     def setSetting(self, key: str, value: Any) -> None:
-        current = self._settings
-        if not hasattr(current, key):
+        updated = self._settings.with_value(key, value)
+        if updated == self._settings:
             return
-        old = getattr(current, key)
-        try:
-            if isinstance(old, bool):
-                value = bool(value)
-            elif isinstance(old, int):
-                value = int(value)
-            else:
-                value = str(value)
-        except (TypeError, ValueError):
-            return
-        self._settings = replace(current, **{key: value}).validated()
+        self._settings = updated
         if key in ("discogs_token", "use_discogs"):
             self._metadata = None  # rebuilt with the new token on next use
         self._save_settings()
@@ -832,7 +823,7 @@ class Backend(QObject):
             disc_total=disc_total,
         )
         settings = replace(
-            self._output_settings(ExistingPolicy.SUFFIX), template=template, library=Path()
+            self._settings.output(ExistingPolicy.SUFFIX), template=template, library=Path()
         )
         try:
             folder, filename = track_name(settings, sample, 1)
@@ -842,41 +833,21 @@ class Backend(QObject):
 
     # ------------------------------------------------------------ ripping
 
-    def _output_settings(self, policy: ExistingPolicy) -> OutputSettings:
-        s = self._settings
-        return OutputSettings(
-            Path(s.library).expanduser(),
-            s.template,
-            s.flac_level,
-            s.replaygain,
-            policy,
-            disc_subfolders=s.disc_subfolders,
-        )
-
-    def _extraction_settings(self, mode: str | None = None) -> ExtractionSettings:
-        s = self._settings
-        mode = mode or s.mode
-        return ExtractionSettings(
-            mode=Mode.BURST if mode == "burst" else Mode.SECURE,
-            test_and_copy=(mode == "paranoid") or (s.test_and_copy and mode != "burst"),
-            quality={"low": Quality.LOW, "medium": Quality.MEDIUM}.get(s.quality, Quality.HIGH),
-            tracks=tuple(self.tracks.selected_numbers()),
-            rip_htoa=s.htoa == "track00",
-        )
-
     @Slot(str)
     def startRip(self, mode: str = "") -> None:
+        """Rip the selected tracks. ``mode`` ("burst" or "secure") overrides the
+        saved mode for this rip; empty uses the saved one."""
         if self._disc is None or self._release is None or self._state == "ripping":
             return
         if not self.tracks.selected_numbers():
             self._set_message("Select at least one track")
             return
-        self._pending_mode = mode or self._settings.mode
-        policy_name = self._settings.existing
-        if policy_name == "ask":
+        self._pending_mode = next((m for m in Mode if m.value == mode), None)
+        policy = self._settings.existing.policy
+        if policy is None:  # ask, but only when the folder is really there
             try:
                 conflict = folder_conflict(
-                    self._output_settings(ExistingPolicy.SUFFIX), self._release
+                    self._settings.output(ExistingPolicy.SUFFIX), self._release
                 )
             except TemplateError as exc:
                 self._set_message(f"Naming template: {exc}")
@@ -884,32 +855,32 @@ class Backend(QObject):
             if conflict is not None:
                 self.folderConflict.emit(str(conflict))
                 return
-            policy_name = "suffix"
-        self._start_rip(ExistingPolicy(policy_name), self._pending_mode)
+            policy = ExistingPolicy.SUFFIX
+        self._start_rip(policy, self._pending_mode)
 
     @Slot(str)
-    def resolveConflict(self, policy: str) -> None:
-        if policy in ("overwrite", "suffix", "skip"):
-            if policy == "skip":
-                self._set_message("Rip skipped: the album folder already exists")
-                return
-            self._start_rip(
-                ExistingPolicy(policy), getattr(self, "_pending_mode", self._settings.mode)
-            )
+    def resolveConflict(self, answer: str) -> None:
+        policy = next((p for p in ExistingPolicy if p.value == answer), None)
+        if policy is ExistingPolicy.SKIP:
+            self._set_message("Rip skipped: the album folder already exists")
+        elif policy is not None:
+            self._start_rip(policy, self._pending_mode)
 
     def _profile(self) -> DriveProfile:
         return self._record.profile if self._record else DriveProfile()
 
-    def _start_rip(self, policy: ExistingPolicy, mode: str) -> None:
+    def _start_rip(self, policy: ExistingPolicy, mode: Mode | None) -> None:
         disc, release, path = self._disc, copy.deepcopy(self._release), self.drive_path
         if disc is None or release is None or path is None:
             return
-        settings = self._extraction_settings(mode)
+        settings = self._settings.extraction(
+            mode=mode, tracks=tuple(self.tracks.selected_numbers())
+        )
         inquiry = self._inquiry
         job = RipJob(
             disc=disc,
             release=release,
-            output=self._output_settings(policy),
+            output=self._settings.output(policy),
             profile=self._profile(),
             extraction=settings,
             drive_name=(
@@ -1219,18 +1190,12 @@ class Backend(QObject):
         self._record = record
         self.driveProfileChanged.emit()
 
-    def drive_list_offset(self) -> tuple[int | None, str]:
-        """(offset, description) from the AccurateRip drive list for the current drive."""
+    def drive_list_offset(self) -> ListedOffset:
+        """The current drive's entry in the AccurateRip drive list."""
         inq = self._inquiry
         if inq is None:
-            return None, ""
-        try:
-            entry = find_drive_offset(self._offset_list(), inq.vendor, inq.product)
-        except OnlineError as exc:
-            return None, str(exc)
-        if entry is None or entry.offset is None:
-            return None, "not in the AccurateRip drive list"
-        return entry.offset, f"{entry.vendor} - {entry.model} ({entry.submissions} submissions)"
+            return ListedOffset(None, "")
+        return listed_offset(self._offset_list, inq.vendor, inq.product)
 
     @property
     def store(self) -> DriveStore:

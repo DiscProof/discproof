@@ -140,11 +140,12 @@ def test_settings_persist(backend: Any) -> None:
     backend.setSetting("quality", "bogus")  # rejected by validation
     backend.setSetting("no_such_key", 1)
     s = prop(backend, "settings")
-    assert s["quality"] == "high"  # the invalid value was replaced by the default
+    assert s["quality"] == "medium"  # "bogus" is ignored: the last good choice stays
     from discproof.config.settings import load_settings
+    from discproof.engine.profile import Quality
 
     saved = load_settings(backend._settings_file)
-    assert saved.flac_level == 5 and saved.quality == "high"  # "bogus" fell back to default
+    assert saved.flac_level == 5 and saved.quality is Quality.MEDIUM
 
 
 def test_release_choice(qapp: object) -> None:
