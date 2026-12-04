@@ -75,3 +75,10 @@ def test_mixed_mode_cue_has_no_pregap_for_the_data_track() -> None:
     assert "Hidden track one audio                      : None" in render_log(
         replace(base, toc=toc, tracks=base.tracks[1:])
     )
+
+
+def test_log_of_a_rip_cancelled_before_any_track() -> None:
+    """Nothing was ripped, so nothing was "accurately ripped"."""
+    log = render_log(replace(clean_report(), tracks=(), cancelled=True))
+    assert "All tracks accurately ripped" not in log
+    assert "No tracks were ripped" in log
