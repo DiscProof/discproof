@@ -26,7 +26,7 @@ PDialog {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                implicitHeight: 56
+                implicitHeight: Math.max(56, details.implicitHeight + 2 * Theme.s2)
                 radius: Theme.radiusMd
                 color: root.picked === index ? Theme.tint(Theme.accent, Theme.selectedAlpha, Theme.surface2)
                      : hov.hovered ? Theme.surface3 : Theme.surface
@@ -39,9 +39,11 @@ PDialog {
                     anchors.rightMargin: Theme.s3
                     spacing: Theme.s3
                     Column {
+                        id: details
                         Layout.fillWidth: true
                         PLabel { width: parent.width; kind: "strong"; text: modelData.title }
-                        PLabel { width: parent.width; kind: "caption"; text: modelData.summary }
+                        // Wrapped, not elided: the barcode at the end is what tells pressings apart.
+                        PLabel { width: parent.width; kind: "caption"; text: modelData.summary; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     }
                     Badge { visible: modelData.exact; text: qsTr("Disc ID"); tone: Theme.positive; iconName: "badge-check" }
                     Badge { text: modelData.source; neutral: true }
