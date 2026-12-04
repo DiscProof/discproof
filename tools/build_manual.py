@@ -2,6 +2,10 @@
 
     .venv/bin/python tools/build_manual.py              # → build/discproof-manual.html
     .venv/bin/python tools/build_manual.py out.html
+    .venv/bin/python tools/build_manual.py --package    # → src/discproof/help/guide.html
+
+--package builds the app's own copy. Rebuild and commit it after changing the manual: the
+User guide button (F1) opens it, and the RPM is built from git.
 
 Chapters are the Markdown files in docs/user, in file-name order. `> [!NOTE]` and `> [!WARNING]`
 blockquotes become
@@ -42,6 +46,7 @@ FONT_DIR = UI / "assets" / "fonts"
 LOGO = UI / "icons" / "io.github.discproof.DiscProof.svg"
 THEME_QML = UI / "qml" / "DiscProof" / "Theme.qml"
 DEFAULT_OUT = ROOT / "build" / "discproof-manual.html"
+PACKAGED = ROOT / "src" / "discproof" / "help" / "guide.html"
 APP = "DiscProof"
 CALLOUTS = {"NOTE": ("info", "Note", "info"), "WARNING": ("triangle-alert", "Warning", "warning")}
 FONTS = [
@@ -409,6 +414,7 @@ Lucide (ISC).
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUT
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    target = PACKAGED if arg == "--package" else Path(arg) if arg else DEFAULT_OUT
     path = build(target)
     print(f"wrote {path} ({path.stat().st_size // 1024} KB)")

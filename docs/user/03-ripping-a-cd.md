@@ -22,7 +22,7 @@ appears above the track list, and the disc is ejected. Chapter 4 covers what the
 ![The DiscProof window with a disc identified: the cover and album details on the left, the track list with eight pending tracks on the right, and the Rip button at the bottom right](images/main-window.png "The main window with the demo disc read and identified.")
 
 - **The top bar** shows what DiscProof is doing, the drive it's using (pick another if you have more than one), and
-  buttons to eject the disc, read it again [F5], set up the drive and open Settings [Ctrl+,].
+  buttons to eject the disc, read it again [F5], set up the drive, open this guide [F1] and open Settings [Ctrl+,].
 - **The album pane** on the left has the cover, where the details came from, and the album's details: album artist,
   album, date, disc number and genre.
 - **The track list** has a row per track, with its title, artist and length. **Gap** is the silence before the track

@@ -4,6 +4,7 @@
 
 | Keys | Action |
 |---|---|
+| F1 | Open this guide |
 | Ctrl+, | Open Settings |
 | F5 | Read the disc again |
 | Ctrl+V | Use a copied image as the cover |
