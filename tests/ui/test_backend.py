@@ -395,3 +395,54 @@ def test_cdtext_alone_does_not_auto_rip(qapp: object, tmp_path: Path) -> None:
     _time.sleep(0.3)
     assert not b.property("rip")["active"]
     assert b.property("state") == "ready"
+
+
+def test_drive_setup_never_shares_the_drive_with_the_isrc_reader(
+    qapp: object, tmp_path: Path
+) -> None:
+    """The wizard starts while ISRCs are still being read (slow on discs without
+    them). Their commands must not interleave with the wizard's cache tests."""
+    import threading as _threading
+    import time as _time
+
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+    from discproof.ui.backend.wizard import DriveWizard
+
+    kw = demo_backend_kwargs(speed=0)
+    session = kw["drive_factory"]("x")
+    busy = {"now": 0, "most": 0}
+    guard = _threading.Lock()
+
+    def counted(fn):  # type: ignore[no-untyped-def]
+        def call(*a, **k):  # type: ignore[no-untyped-def]
+            with guard:
+                busy["now"] += 1
+                busy["most"] = max(busy["most"], busy["now"])
+            try:
+                return fn(*a, **k)
+            finally:
+                with guard:
+                    busy["now"] -= 1
+
+        return call
+
+    reading = _threading.Event()
+
+    def slow_isrc(track: int) -> None:
+        reading.set()
+        _time.sleep(0.3)  # no ISRC on this disc: the drive scans the sub-channel
+
+    session.read_isrc = counted(slow_isrc)
+    session.read_cd = counted(session.read_cd)
+    b = Backend(**kw)
+    b.refreshDrives()
+    wait_until(lambda: b.property("discPresent") is True)
+    assert reading.wait(5)
+    w = DriveWizard(b)
+    w.start()
+    wait_until(
+        lambda: w.property("status")["hasResult"] or w.property("status")["error"], timeout=60
+    )
+    assert w.property("status")["hasResult"], w.property("status")["error"]
+    assert busy["most"] == 1

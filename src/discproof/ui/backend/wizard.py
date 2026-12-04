@@ -72,38 +72,32 @@ class DriveWizard(QObject):
 
         def work() -> None:
             try:
-                drive = b.open_drive(path)
-            except DriveError as exc:
-                msg = str(exc)
-                post(lambda: self._failed(msg))
-                return
-            try:
-                caps = None
-                with contextlib.suppress(AttributeError, DriveError):
-                    caps = drive.capabilities()  # type: ignore[attr-defined]
-                max_x = caps.max_read_speed_x if caps and caps.max_read_speed_x else 48.0
-                detector = FeatureDetector(
-                    drive,
-                    disc.toc,
-                    max_speed_x=max_x,
-                    on_step=lambda s: post(lambda: self._set_step(s)),
-                )
-                report = detector.run()
-                post(lambda: self._set_step("Looking up the AccurateRip drive offset list"))
-                list_offset, list_info = b.drive_list_offset()
-                candidates: list[int] = []
-                if responses:
-                    post(lambda: self._set_step("Detecting the read offset from this disc"))
-                    matches = detect_offset_from_disc(
-                        drive, disc.toc, list(responses), report.apply(base)
+                with b.use_drive(path, purpose="drive setup") as u:
+                    drive = u.drive
+                    caps = None
+                    with contextlib.suppress(AttributeError, DriveError):
+                        caps = drive.capabilities()  # type: ignore[attr-defined]
+                    max_x = caps.max_read_speed_x if caps and caps.max_read_speed_x else 48.0
+                    detector = FeatureDetector(
+                        drive,
+                        disc.toc,
+                        max_speed_x=max_x,
+                        on_step=lambda s: post(lambda: self._set_step(s)),
                     )
-                    candidates = offset_candidates(matches)
-            except DriveError as exc:
+                    report = detector.run()
+                    post(lambda: self._set_step("Looking up the AccurateRip drive offset list"))
+                    list_offset, list_info = b.drive_list_offset()
+                    candidates: list[int] = []
+                    if responses:
+                        post(lambda: self._set_step("Detecting the read offset from this disc"))
+                        matches = detect_offset_from_disc(
+                            drive, disc.toc, list(responses), report.apply(base)
+                        )
+                        candidates = offset_candidates(matches)
+            except DriveError as exc:  # DriveBusyError too: its message says why
                 msg = str(exc)
                 post(lambda: self._failed(msg))
                 return
-            finally:
-                drive.close()
             post(lambda: self._finished(report, list_offset, list_info, candidates, in_db))
 
         run_in_thread("drive-wizard", work)
