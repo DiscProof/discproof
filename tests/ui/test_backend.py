@@ -147,17 +147,23 @@ def test_settings_persist(backend: Any) -> None:
     assert saved.flac_level == 5 and saved.quality == "high"  # "bogus" fell back to default
 
 
-def test_release_choice(backend: Any) -> None:
+def test_release_choice(qapp: object) -> None:
     from dataclasses import replace
 
-    first = backend._releases[0]
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+
+    kw = demo_backend_kwargs(speed=0)
+    first = replace(kw["metadata"].release, exact=False)
     second = replace(
-        first, title="Estuary Sessions (Deluxe)", exact=False, tracks=list(first.tracks)
+        first, title="Estuary Sessions (Deluxe)", tracks=[replace(t) for t in first.tracks]
     )
+    kw["metadata"].search_musicbrainz = lambda toc: ([first, second], [])
+    backend = Backend(**kw)
     asked: list[bool] = []
     backend.chooseReleaseRequested.connect(lambda: asked.append(True))
-    backend._lookup_done(backend._generation, [first, second], None, [])
-    assert prop(backend, "needsChoice") and asked
+    backend.refreshDrives()
+    wait_until(lambda: prop(backend, "needsChoice") and asked)
     backend.chooseRelease(1)
     assert prop(backend, "album")["title"] == "Estuary Sessions (Deluxe)"
     assert not prop(backend, "needsChoice")
@@ -208,10 +214,9 @@ def test_sector_map_widens_single_bad_sector(qapp: object) -> None:
     assert len(red) >= 3 and 98 <= red[0] <= 100
 
 
-def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: bool = True):  # type: ignore[no-untyped-def]
+def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None):  # type: ignore[no-untyped-def]
     import time as _time
 
-    from discproof.metadata.service import LookupResult
     from discproof.ui.backend.controller import Backend
     from discproof.ui.backend.demo import demo_backend_kwargs
 
@@ -230,11 +235,6 @@ def slow_backend(tmp_path: Path, *, isrcs: dict[int, str], cdtext=None, online: 
 
     session.read_isrc = read_isrc
     session.read_cdtext = read_cdtext
-    if not online:
-        from discproof.metadata.service import blank_release
-
-        kw["metadata"].lookup = lambda disc: LookupResult("x", [blank_release(disc.toc)], 0)
-        kw["metadata"].cover = lambda release: None
     b = Backend(**kw)
     return b, calls
 
@@ -260,20 +260,6 @@ def test_isrc_probe_stops_when_first_tracks_have_none(qapp: object, tmp_path: Pa
 
     _time.sleep(0.4)
     assert calls == [1, 2]
-
-
-def test_late_cdtext_used_when_not_found_online(qapp: object, tmp_path: Path) -> None:
-    from discproof.drive.cdtext import CdText, CdTextEntry
-
-    text = CdText(
-        album=CdTextEntry(title="From CD-Text", performer="Someone"),
-        tracks={1: CdTextEntry(title="One")},
-    )
-    b, _ = slow_backend(tmp_path, isrcs={}, cdtext=text, online=False)
-    b.refreshDrives()
-    wait_until(lambda: b.property("album").get("title") == "From CD-Text", timeout=10)
-    assert b.property("album")["source"] == "CD-Text"
-    assert b.tracks.rows[0].title == "One"
 
 
 def test_unconfigured_drive_uses_drive_list_offset(qapp: object, tmp_path: Path) -> None:
@@ -317,3 +303,95 @@ def test_cancel_during_gap_detection(qapp: object, tmp_path: Path) -> None:
     wait_until(lambda: b.property("state") == "ready")
     assert b.property("message") == "Rip cancelled"
     assert not b.property("results")["visible"]
+
+
+def cdtext_sample():  # type: ignore[no-untyped-def]
+    from discproof.drive.cdtext import CdText, CdTextEntry
+
+    return CdText(
+        album=CdTextEntry(title="From CD-Text", performer="Someone"),
+        tracks={1: CdTextEntry(title="One")},
+    )
+
+
+def offline_metadata(kw: dict[str, Any], *, delay: float) -> None:
+    """Nothing is found online; MusicBrainz takes ``delay`` seconds to say so."""
+    import time as _time
+
+    def search_musicbrainz(toc):  # type: ignore[no-untyped-def]
+        _time.sleep(delay)
+        return [], []
+
+    kw["metadata"].search_musicbrainz = search_musicbrainz
+    kw["metadata"].search_discogs = lambda query: (None, [])
+    kw["metadata"].cover = lambda release: None
+
+
+def test_cdtext_read_during_a_slow_lookup_is_kept(qapp: object, tmp_path: Path) -> None:
+    """CD-Text arrives (0.3 s) while the online lookup is still running (1 s)."""
+    import time as _time
+
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+
+    kw = demo_backend_kwargs(speed=0)
+    session = kw["drive_factory"]("x")
+    session.read_cdtext = lambda: (_time.sleep(0.3), cdtext_sample())[1]
+    session.read_isrc = lambda track: None
+    offline_metadata(kw, delay=1.0)
+    b = Backend(**kw)
+    b.refreshDrives()
+    wait_until(lambda: b.property("album").get("present") is True)
+    _time.sleep(1.5)  # CD-Text and the lookup have both answered by now
+    wait_until(lambda: b.property("state") == "ready")
+    assert b.property("album")["title"] == "From CD-Text"
+    assert b.property("album")["source"] == "CD-Text"
+    assert b.tracks.rows[0].title == "One"
+    assert b.property("message") == "Not found online — using CD-Text"
+
+
+def test_edits_made_during_the_lookup_survive_it(qapp: object, tmp_path: Path) -> None:
+    import time as _time
+
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+
+    kw = demo_backend_kwargs(speed=0)
+    session = kw["drive_factory"]("x")
+    session.read_isrc = lambda track: None
+    real = kw["metadata"].search_musicbrainz
+
+    def slow(toc):  # type: ignore[no-untyped-def]
+        _time.sleep(0.6)
+        return real(toc)
+
+    kw["metadata"].search_musicbrainz = slow
+    b = Backend(**kw)
+    b.refreshDrives()
+    wait_until(lambda: b.property("album").get("present") is True)
+    b.setAlbumField("title", "Typed by hand")
+    # The online match arrives and is offered in the chooser...
+    wait_until(lambda: any("Estuary Sessions" in r["title"] for r in b.property("releases")))
+    # ...but does not replace what the user typed.
+    assert b.property("album")["title"] == "Typed by hand"
+
+
+def test_cdtext_alone_does_not_auto_rip(qapp: object, tmp_path: Path) -> None:
+    import time as _time
+
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+
+    kw = demo_backend_kwargs(speed=0)
+    session = kw["drive_factory"]("x")
+    session.read_cdtext = cdtext_sample
+    session.read_isrc = lambda track: None
+    offline_metadata(kw, delay=0.5)  # CD-Text is read before the lookup answers
+    b = Backend(**kw)
+    b.setSetting("auto_rip", True)
+    b.refreshDrives()
+    wait_until(lambda: b.property("album").get("title") == "From CD-Text", timeout=10)
+    wait_until(lambda: b.property("state") != "lookup")
+    _time.sleep(0.3)
+    assert not b.property("rip")["active"]
+    assert b.property("state") == "ready"

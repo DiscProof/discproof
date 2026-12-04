@@ -44,8 +44,9 @@ from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode, Quality
 from discproof.engine.source import AudioSource
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
+from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
-from discproof.metadata.service import MetadataService, blank_release, release_from_cdtext
+from discproof.metadata.service import MetadataService
 from discproof.metadata.web import ResponseCache, Web
 from discproof.output.album import (
     AlbumOutput,
@@ -164,10 +165,11 @@ class Backend(QObject):
         self._disc: DiscInfo | None = None
         self._inquiry: Any = None
         self._record: DriveRecord | None = None
-        self._releases: list[ReleaseMeta] = []
-        self._release_index = -1
+        #: Identification of the disc in the drive; replaced for each new disc, so
+        #: answers that arrive for an earlier disc are recognised and dropped.
+        self._ident: DiscIdentification | None = None
+        self._id: Update | None = None  # its latest answer
         self._release: ReleaseMeta | None = None  # the edited copy
-        self._needs_choice = False
         self._cover: Cover | None = None
         self._cover_serial = 0
         self._ar: tuple[list[ArResponse] | None, bool | None, str | None] = (None, None, None)
@@ -180,7 +182,6 @@ class Backend(QObject):
         # CD-Text and ISRCs are slow (~6 s each on some drives); read after the TOC.
         self._extras_thread: threading.Thread | None = None
         self._extras_cancel = threading.Event()
-        self._edited = False  # the user changed album/track details
 
     # ------------------------------------------------------------ properties
 
@@ -248,18 +249,18 @@ class Backend(QObject):
                 "source": r.source.value,
                 "exact": r.exact,
             }
-            for r in self._releases
+            for r in (self._id.releases if self._id else ())
         ]
 
     releases = Property("QVariantList", _get_releases, notify=releasesChanged)
 
     def _get_release_index(self) -> int:
-        return self._release_index
+        return self._id.index if self._id else -1
 
     releaseIndex = Property(int, _get_release_index, notify=releasesChanged)
 
     def _get_needs_choice(self) -> bool:
-        return self._needs_choice
+        return self._id.needs_choice if self._id else False
 
     needsChoice = Property(bool, _get_needs_choice, notify=releasesChanged)
 
@@ -385,11 +386,11 @@ class Backend(QObject):
         results stay on screen until another disc is loaded."""
         self._generation += 1
         self._disc = None
+        self._ident = None
         self.stateChanged.emit()  # discPresent
         if keep_results and self._results.get("visible"):
             return
-        self._releases, self._release, self._release_index = [], None, -1
-        self._needs_choice = False
+        self._id, self._release = None, None
         self._cover = None
         self.cover_provider.set_jpeg(None)
         self._ar = (None, None, None)
@@ -458,7 +459,7 @@ class Backend(QObject):
             cdtext = drive.read_cdtext()
         except DriveError:
             cdtext = None
-        if cdtext is not None and not cancel.is_set():
+        if not cancel.is_set():  # None too: Discogs waits until CD-Text has settled
             self._post(lambda: self._cdtext_read(gen, cdtext))
         isrcs: dict[int, str] = {}
         for i, track in enumerate(info.toc.audio_tracks):
@@ -482,29 +483,16 @@ class Backend(QObject):
             t.join(wait)
 
     def _cdtext_read(self, gen: int, cdtext: Any) -> None:
-        if gen != self._generation or self._disc is None:
+        if gen != self._generation or self._disc is None or self._ident is None:
             return
         self._disc.cdtext = cdtext
-        release = release_from_cdtext(cdtext, self._disc.toc)
-        if release is None:
-            return
-        online = [r for r in self._releases if r.source in (Source.MUSICBRAINZ, Source.DISCOGS)]
-        if online:
-            self._releases.append(release)  # offered in the chooser
-            self.releasesChanged.emit()
-        elif not self._edited:
-            self._set_release([release], 0, needs_choice=False)
-            self._set_message("Not found online — using CD-Text")
+        self._apply(self._ident.add_cdtext(cdtext))
 
     def _isrcs_read(self, gen: int, isrcs: dict[int, str]) -> None:
-        if gen != self._generation or self._disc is None:
+        if gen != self._generation or self._disc is None or self._ident is None:
             return
         self._disc.isrcs.update(isrcs)
-        for r in [*self._releases, *([self._release] if self._release else [])]:
-            for t in r.tracks:
-                code = isrcs.get(t.number)
-                if code:
-                    t.isrcs = (code, *(i for i in t.isrcs if i != code))
+        self._apply(self._ident.add_isrcs(isrcs))
 
     def _disc_missing(self, gen: int, inquiry: Any) -> None:
         if gen != self._generation:
@@ -565,8 +553,8 @@ class Backend(QObject):
         if not toc.audio_tracks:
             self._set_state("error", "This disc has no audio tracks")
             return
-        self._edited = False
-        self._set_release([blank_release(toc)], 0, needs_choice=False)
+        self._ident = DiscIdentification(toc, info.mcn)
+        self._apply(self._ident.current())
         self._set_state("ready", f"{len(toc.audio_tracks)} audio tracks")
         if self._record is not None and self._record.features_tested is None:
             self.setupDriveRequested.emit()
@@ -595,42 +583,50 @@ class Backend(QObject):
             )
         return rows
 
-    def _set_release(
-        self, releases: list[ReleaseMeta], index: int | None, *, needs_choice: bool
-    ) -> None:
-        self._releases = releases
-        self._release_index = index if index is not None else 0
-        self._release = copy.deepcopy(releases[self._release_index]) if releases else None
-        self._needs_choice = needs_choice
-        if self._release is not None:
+    def _apply(self, u: Update) -> None:
+        """Show Identification's latest answer and do what it asks."""
+        ident = self._ident
+        self._id = u
+        if u.release is not self._release:
+            self._release = u.release
             selected = {r.number: r.selected for r in self.tracks.rows}
-            rows = self._rows_for(self._release)
+            rows = self._rows_for(u.release)
             for r in rows:
                 if r.number in selected:
                     r.selected = selected[r.number]
             self.tracks.reset(rows)
+            self.albumChanged.emit()
         self.releasesChanged.emit()
-        self.albumChanged.emit()
+        if u.release_replaced:
+            self._set_cover(None)
+            self._fetch_cover()
+        if u.message is not None and self._state in ("lookup", "ready"):
+            self._set_state("ready", u.message)
+        if u.discogs is not None and ident is not None:
+            self._search_discogs(ident, u.discogs)
+        if u.ask_to_choose:
+            self.chooseReleaseRequested.emit()
+        if u.auto_rip and self._settings.auto_rip:
+            self.startRip("")
 
     # ------------------------------------------------------------ metadata
 
     @Slot()
     def lookup(self) -> None:
-        disc = self._disc
-        if disc is None:
+        disc, ident = self._disc, self._ident
+        if disc is None or ident is None:
             return
         gen = self._generation
-        self._set_state("lookup", "Looking up the album…")
+        if not self._settings.use_musicbrainz:
+            self._set_state("ready", "Online lookup is turned off in Settings")
+        else:
+            self._set_state("lookup", "Looking up the album…")
         use_mb = self._settings.use_musicbrainz
 
         def work() -> None:
-            service = self._service()
             if use_mb:
-                result = service.lookup(disc)
-                releases, pre, errors = result.releases, result.preselected, result.errors
-            else:
-                releases, pre, errors = [blank_release(disc.toc)], 0, []
-            self._post(lambda: self._lookup_done(gen, releases, pre, errors))
+                releases, errors = self._service().search_musicbrainz(disc.toc)
+                self._post(lambda: self._musicbrainz_done(ident, releases, errors))
             # AccurateRip answer, needed when ripping: fetch it now.
             try:
                 ar = self._ar_service().lookup(ar_disc_id(disc.toc))
@@ -645,27 +641,24 @@ class Backend(QObject):
 
         run_in_thread("lookup", work)
 
-    def _lookup_done(
-        self, gen: int, releases: list[ReleaseMeta], pre: int | None, errors: list[str]
+    def _musicbrainz_done(
+        self, ident: DiscIdentification, releases: list[ReleaseMeta], errors: list[str]
     ) -> None:
-        if gen != self._generation:
-            return
-        needs = pre is None and len(releases) > 1
-        self._set_release(releases, pre, needs_choice=needs)
-        found = self._release
-        msg = "; ".join(errors) if errors else ""
-        if found is not None and found.source in (Source.MUSICBRAINZ, Source.DISCOGS):
-            msg = msg or ("Exact match" if found.exact else "Possible match — please check")
-        elif found is not None and found.source is Source.CDTEXT:
-            msg = msg or "Not found online — using CD-Text"
-        else:
-            msg = msg or "Not found online — enter the details by hand"
-        self._set_state("ready", msg)
-        if needs:
-            self.chooseReleaseRequested.emit()
-        self._fetch_cover()
-        if self._settings.auto_rip and not needs and found and found.source is not Source.MANUAL:
-            self.startRip("")
+        if ident is self._ident:
+            self._apply(ident.add_musicbrainz(releases, errors))
+
+    def _search_discogs(self, ident: DiscIdentification, query: DiscogsQuery) -> None:
+        def work() -> None:
+            found, errors = self._service().search_discogs(query)
+            self._post(lambda: self._discogs_done(ident, found, errors))
+
+        run_in_thread("discogs", work)
+
+    def _discogs_done(
+        self, ident: DiscIdentification, found: ReleaseMeta | None, errors: list[str]
+    ) -> None:
+        if ident is self._ident:
+            self._apply(ident.add_discogs(found, errors))
 
     def _ar_done(
         self, gen: int, state: tuple[list[ArResponse] | None, bool | None, str | None]
@@ -675,18 +668,17 @@ class Backend(QObject):
 
     def _fetch_cover(self) -> None:
         release = self._release
-        if release is None or release.source is Source.MANUAL:
+        if release is None or release.source not in (Source.MUSICBRAINZ, Source.DISCOGS):
             return
-        gen = self._generation
 
         def work() -> None:
             cover = self._service().cover(release)
-            self._post(lambda: self._cover_done(gen, cover))
+            self._post(lambda: self._cover_done(release, cover))
 
         run_in_thread("cover", work)
 
-    def _cover_done(self, gen: int, cover: Cover | None) -> None:
-        if gen == self._generation and cover is not None and self._cover is None:
+    def _cover_done(self, release: ReleaseMeta, cover: Cover | None) -> None:
+        if release is self._release and cover is not None and self._cover is None:
             self._set_cover(cover)
 
     def _set_cover(self, cover: Cover | None) -> None:
@@ -697,13 +689,8 @@ class Backend(QObject):
 
     @Slot(int)
     def chooseRelease(self, index: int) -> None:
-        if not 0 <= index < len(self._releases):
-            return
-        self._set_release(self._releases, index, needs_choice=False)
-        self._cover = None
-        self.cover_provider.set_jpeg(None)
-        self.coverChanged.emit()
-        self._fetch_cover()
+        if self._ident is not None:
+            self._apply(self._ident.choose(index))
 
     # ------------------------------------------------------------ editing
 
@@ -712,7 +699,8 @@ class Backend(QObject):
         r = self._release
         if r is None:
             return
-        self._edited = True
+        if self._ident is not None:
+            self._ident.edited()
         value = value.strip()
         if field == "title":
             r.title = value
@@ -754,7 +742,8 @@ class Backend(QObject):
         r = self._release
         if r is None:
             return
-        self._edited = True
+        if self._ident is not None:
+            self._ident.edited()
         for t in r.tracks:
             if t.number == number:
                 if field == "title":
