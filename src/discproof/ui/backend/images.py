@@ -67,13 +67,11 @@ class SectorMaps:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._maps: dict[int, npt.NDArray[np.uint8]] = {}
-        self._starts: list[tuple[int, int, int]] = []  # (start, end, track)
 
-    def reset(self, spans: list[tuple[int, int, int]]) -> None:
-        """spans: (track, first LBA, end LBA)."""
+    def reset(self, lengths: dict[int, int]) -> None:
+        """One empty map per track to rip: track number -> sectors."""
         with self._lock:
-            self._maps = {n: np.zeros(max(1, e - s), dtype=np.uint8) for n, s, e in spans}
-            self._starts = sorted((s, e, n) for n, s, e in spans)
+            self._maps = {n: np.zeros(max(1, k), dtype=np.uint8) for n, k in lengths.items()}
 
     def clear_track(self, number: int) -> None:
         """A new pass over a track (Test & Copy) starts from pending again."""
@@ -82,21 +80,20 @@ class SectorMaps:
             if m is not None:
                 m[:] = PENDING
 
-    def mark(self, lba: int, statuses: list[SectorStatus]) -> set[int]:
-        """Record final statuses of drive sectors from ``lba``; returns touched tracks.
-        A sector keeps its worst status across passes."""
-        touched: set[int] = set()
+    def mark(self, track: int, first: int, statuses: list[SectorStatus]) -> bool:
+        """Record final statuses of ``track``'s sectors from ``first`` (as BlockDone
+        gives them). A sector keeps its worst status across passes. False if the
+        track has no map."""
         with self._lock:
-            for i, st in enumerate(statuses):
-                code = STATUS_CODE[st]
-                x = lba + i
-                for s, e, n in self._starts:
-                    if s <= x < e:
-                        m = self._maps[n]
-                        m[x - s] = max(m[x - s], code)
-                        touched.add(n)
-                        break
-        return touched
+            m = self._maps.get(track)
+            if m is None:
+                return False
+            codes = np.array([STATUS_CODE[st] for st in statuses], dtype=np.uint8)
+            end = min(first + len(codes), len(m))
+            if end <= first:
+                return False
+            np.maximum(m[first:end], codes[: end - first], out=m[first:end])
+        return True
 
     def counts(self, number: int) -> tuple[int, int, int, int]:
         with self._lock:

@@ -205,9 +205,10 @@ def test_sector_map_widens_single_bad_sector(qapp: object) -> None:
     from discproof.ui.backend.images import COLORS, SUSPICIOUS, SectorMaps
 
     maps = SectorMaps()
-    maps.reset([(1, 0, 10000)])
-    maps.mark(0, [SectorStatus.OK] * 10000)
-    maps.mark(5000, [SectorStatus.SUSPICIOUS])
+    maps.reset({1: 10000})
+    maps.mark(1, 0, [SectorStatus.OK] * 10000)
+    maps.mark(1, 5000, [SectorStatus.SUSPICIOUS])
+    assert not maps.mark(2, 0, [SectorStatus.OK])  # no map for track 2
     img = maps.render(1, 200, 2)
     red = [
         x for x in range(200) if img.pixelColor(x, 0).name().upper() == COLORS[SUSPICIOUS].upper()

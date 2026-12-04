@@ -277,7 +277,7 @@ def test_jitter_aligned_burst_flags_every_wrong_sector(seed: int) -> None:
         != want[i * SECTOR_SIZE : (i + 1) * SECTOR_SIZE]
     }
     flagged = {
-        e.lba + i
+        toc.track(e.track).start + e.first + i
         for e in events
         if isinstance(e, BlockDone)
         for i, st in enumerate(e.statuses)
@@ -414,3 +414,59 @@ def test_data_track_is_never_read() -> None:
     assert result.tracks[1].filled_samples == 600
     assert tracks[2][-600 * 4 :] == bytes(600 * 4)
     assert tracks[2][: -600 * 4] == audio[300 * SECTOR_SIZE : 550 * SECTOR_SIZE - 600 * 4]
+
+
+# ---------------------------------------------------------------- track-relative events
+
+
+def _frames(stamp: str) -> int:
+    m, rest = stamp.split(":")
+    s, f = rest.split(".")
+    return (int(m) * 60 + int(s)) * 75 + int(f)
+
+
+@pytest.mark.parametrize("offset", [0, 6, 667, -1164, 1176])
+def test_sector_map_events_place_errors_where_the_engine_does(offset: int) -> None:
+    """BlockDone says which track and which of its sectors, offset corrected: a bad
+    sector at a track boundary is shown in the track the log puts it in."""
+    audio, toc = noise_disc()
+    bad = {toc.track(2).start, toc.track(3).start + 40}  # first sector of track 2
+    source = drive(audio, toc, offset=offset, bad=bad, seed=3)
+    profile = DriveProfile(read_offset=offset, caches_audio=False)
+    settings = ExtractionSettings(quality=Quality.LOW, recovery_speed=None)
+    result, _, events = rip(source, profile, settings)
+    mapped = {
+        (e.track, e.first + i)
+        for e in events
+        if isinstance(e, BlockDone)
+        for i, st in enumerate(e.statuses)
+        if st is SectorStatus.SUSPICIOUS
+    }
+    logged = {(t.number, _frames(s)) for t in result.tracks for s in t.suspicious}
+    assert mapped == logged
+    assert (2, 0) in logged or (1, toc.length(1) - 1) in logged
+
+
+def test_block_events_cover_each_track_exactly_once() -> None:
+    audio, toc = noise_disc()
+    _, _, events = rip(drive(audio, toc))
+    seen: dict[int, list[int]] = {}
+    for e in events:
+        if isinstance(e, BlockDone):
+            seen.setdefault(e.track, []).extend(range(e.first, e.first + len(e.statuses)))
+    assert {n: sorted(v) for n, v in seen.items()} == {
+        t.number: list(range(toc.length(t.number))) for t in toc.audio_tracks
+    }
+
+
+def test_progress_and_retries_name_the_track() -> None:
+    audio, toc = noise_disc()
+    bad = toc.track(2).start + 30
+    _, _, events = rip(
+        drive(audio, toc, bad={bad}),
+        settings=ExtractionSettings(quality=Quality.LOW, recovery_speed=None),
+    )
+    tracks = [e.track for e in events if isinstance(e, Progress)]
+    assert tracks == sorted(tracks) and set(tracks) == {1, 2, 3}
+    retries = {(e.track, e.sector) for e in events if isinstance(e, Retrying)}
+    assert retries == {(2, 30)}
