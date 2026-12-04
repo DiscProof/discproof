@@ -91,25 +91,32 @@ class Progress:
     pass_name: str
     done: int  # drive sectors finished in this pass
     total: int
-    lba: int
+    track: int  # the track being read (the one holding the last sector read)
     speed_x: float
 
 
 @dataclass(frozen=True, slots=True)
 class BlockDone:
-    """Final status of drive sectors [lba, lba + len(statuses)) — for the sector map."""
+    """Final status of sectors [first, first + len(statuses)) of ``track``, for the
+    sector map. Positions are in the track, read offset corrected, the same as the
+    log's suspicious positions; a block that crosses a track boundary is split."""
 
     pass_name: str
-    lba: int
+    track: int
+    first: int  # sector index within the track
     statuses: tuple[SectorStatus, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Retrying:
-    lba: int
+    lba: int  # drive LBA (for diagnostics)
     count: int
     round: int  # 1-based
     max_rounds: int
+    #: Where in the disc's tracks; None for raw reads outside a rip (offset
+    #: detection, feature tests).
+    track: int | None = None
+    sector: int | None = None  # sector index within the track
 
 
 @dataclass(frozen=True, slots=True)

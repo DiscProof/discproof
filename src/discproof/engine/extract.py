@@ -130,6 +130,7 @@ class Extractor:
         self._clock = clock
         self.control = control or RipControl()
         self._known: dict[int, bytes] = {}
+        self._run: list[_Span] | None = None  # the run being ripped (for event positions)
         self._speed: float | None = self.settings.speed
 
     # ------------------------------------------------------------ run
@@ -185,6 +186,7 @@ class Extractor:
         finished: dict[int, TrackResult] = {}
         offset = self.profile.read_offset
         for run in runs:
+            self._run = run
             self._known.clear()
             d0, d1, skip = _drive_range(run, offset)
             states = [_TrackState(s) for s in run]
@@ -194,7 +196,7 @@ class Extractor:
                 self.control.checkpoint()
                 n = min(self.reader.batch, d1 - lba)
                 data, statuses = self._block(lba, n)
-                self._emit(BlockDone(name, lba, tuple(statuses)))
+                self._emit_blocks(name, run, lba, statuses)
 
                 for i, status in enumerate(statuses):
                     if status is SectorStatus.SUSPICIOUS:
@@ -233,7 +235,9 @@ class Extractor:
                 lba += n
                 done += n
                 elapsed = max(self._clock() - pass_start, 1e-9)
-                self._emit(Progress(name, done, total, lba, done / elapsed / 75.0))
+                track, _ = self._where(run, lba - 1)
+                self._emit(Progress(name, done, total, track, done / elapsed / 75.0))
+        self._run = None  # read_range() after a rip reads outside any track
         return finished
 
     def _finish(self, pass_name: str, st: _TrackState, keep_audio: bool) -> TrackResult:
@@ -256,18 +260,43 @@ class Extractor:
         self._emit(TrackDone(pass_name, result))
         return result
 
-    def _state_for(
-        self, run: list[_Span], states: list[_TrackState], lba: int
-    ) -> _TrackState | None:
-        """Track holding the first true sample of drive sector ``lba``."""
+    def _where(self, run: list[_Span], lba: int) -> tuple[int, int]:
+        """(track, sector within it) of drive sector ``lba``: where its first true
+        sample lies after offset correction, clamped to the run. The one mapping
+        from drive sectors to tracks; every event and the log use it."""
         sample = lba * SAMPLES_PER_SECTOR - self.profile.read_offset
         sample = min(
             max(sample, run[0].start * SAMPLES_PER_SECTOR), run[-1].end * SAMPLES_PER_SECTOR - 1
         )
-        for st in states:
-            if st.span.start * SAMPLES_PER_SECTOR <= sample < st.span.end * SAMPLES_PER_SECTOR:
-                return st
-        return None
+        for span in run:
+            if sample < span.end * SAMPLES_PER_SECTOR:
+                return span.number, (sample - span.start * SAMPLES_PER_SECTOR) // SAMPLES_PER_SECTOR
+        raise AssertionError("unreachable: the sample is clamped to the run")
+
+    def _emit_blocks(
+        self, name: str, run: list[_Span], lba: int, statuses: list[SectorStatus]
+    ) -> None:
+        """BlockDone per track: split where the block crosses a track boundary (or a
+        clamped sector repeats a position)."""
+        group: list[SectorStatus] = []
+        track = first = -1
+        for i, status in enumerate(statuses):
+            t, s = self._where(run, lba + i)
+            if group and (t != track or s != first + len(group)):
+                self._emit(BlockDone(name, track, first, tuple(group)))
+                group = []
+            if not group:
+                track, first = t, s
+            group.append(status)
+        if group:
+            self._emit(BlockDone(name, track, first, tuple(group)))
+
+    def _state_for(
+        self, run: list[_Span], states: list[_TrackState], lba: int
+    ) -> _TrackState | None:
+        """Track holding the first true sample of drive sector ``lba``."""
+        track, _ = self._where(run, lba)
+        return next((st for st in states if st.span.number == track), None)
 
     def _note_suspicious(
         self, run: list[_Span], states: list[_TrackState], lba: int, pass_name: str
@@ -275,10 +304,7 @@ class Extractor:
         st = self._state_for(run, states, lba)
         if st is None:
             return
-        sample = max(
-            lba * SAMPLES_PER_SECTOR - self.profile.read_offset, st.span.start * SAMPLES_PER_SECTOR
-        )
-        frames = (sample - st.span.start * SAMPLES_PER_SECTOR) // SAMPLES_PER_SECTOR
+        _, frames = self._where(run, lba)
         stamp = frames_to_timestamp(frames)
         st.suspicious.append(stamp)
         self._emit(SuspiciousPosition(st.span.number, lba, stamp))
@@ -386,7 +412,8 @@ class Extractor:
                 pending = [i for i in range(count) if i not in resolved]
                 if not pending:
                     break
-                self._emit(Retrying(lba, count, rnd, rounds))
+                track, sector = self._where(self._run, lba) if self._run else (None, None)
+                self._emit(Retrying(lba, count, rnd, rounds, track, sector))
                 if rnd == 2 and s.recovery_speed is not None and not slowed:
                     slowed = self._set_speed(s.recovery_speed, f"read errors at LBA {lba}")
                 votes: list[Counter[bytes]] = [Counter() for _ in range(count)]

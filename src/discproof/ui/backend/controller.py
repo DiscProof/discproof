@@ -899,8 +899,8 @@ class Backend(QObject):
             detect_gaps=self._settings.detect_gaps,
             eject=self._settings.eject_when_done,
         )
-        spans = [(s.number, s.start, s.end) for s in track_spans(disc.toc, settings)]
-        self.sector_maps.reset(spans)
+        spans = track_spans(disc.toc, settings)
+        self.sector_maps.reset({s.number: s.end - s.start for s in spans})
         self._map_versions = {}
         selected = set(settings.tracks or ())
         for row in self.tracks.rows:
@@ -974,9 +974,9 @@ class Backend(QObject):
     # Called on the rip thread.
     def _on_event(self, gen: int, event: RipEvent) -> None:
         if isinstance(event, BlockDone):
-            touched = self.sector_maps.mark(event.lba, list(event.statuses))
-            if touched:
-                self._post(lambda: self._maps_changed(gen, touched))
+            if self.sector_maps.mark(event.track, event.first, list(event.statuses)):
+                track = event.track
+                self._post(lambda: self._map_changed(gen, track))
         elif isinstance(event, Progress):
             now = self._clock()
             if now - self._last_progress >= PROGRESS_INTERVAL_S or event.done == event.total:
@@ -991,22 +991,12 @@ class Backend(QObject):
         elif isinstance(event, (Retrying, PassStarted, ExtractionStarted, ExtractionFinished)):
             self._post(lambda: self._misc_event(gen, event))
 
-    def _maps_changed(self, gen: int, touched: set[int]) -> None:
+    def _map_changed(self, gen: int, track: int) -> None:
         if gen != self._generation:
             return
-        for n in touched:
-            v = self._map_versions.get(n, 0) + 1
-            self._map_versions[n] = v
-            self.tracks.update(n, map_version=v)
-
-    def _track_at(self, lba: int) -> int:
-        if self._disc is None:
-            return 0
-        current = 0
-        for t in self._disc.toc.audio_tracks:
-            if t.start <= lba:
-                current = t.number
-        return current
+        v = self._map_versions.get(track, 0) + 1
+        self._map_versions[track] = v
+        self.tracks.update(track, map_version=v)
 
     def _progress(self, gen: int, e: Progress) -> None:
         if gen != self._generation:
@@ -1017,7 +1007,7 @@ class Backend(QObject):
         )
         elapsed = self._clock() - self._started
         eta = elapsed * (1 - overall) / overall if overall > 0.01 else 0
-        track = self._track_at(e.lba - 1)
+        track = e.track
         prev = self._rip.get("track")
         if prev and prev != track:
             i = self.tracks.row_of(prev)
@@ -1050,10 +1040,8 @@ class Backend(QObject):
                             row.number, status="pending", map_version=row.map_version + 1
                         )
             self.ripChanged.emit()
-        elif isinstance(e, Retrying):
-            n = self._track_at(e.lba)
-            if n:
-                self.tracks.update(n, status="rereading")
+        elif isinstance(e, Retrying) and e.track is not None:
+            self.tracks.update(e.track, status="rereading")
 
     def _track_done(self, gen: int, e: TrackRipped) -> None:
         if gen != self._generation:
