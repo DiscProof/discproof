@@ -71,8 +71,8 @@ from discproof.ui.backend.images import CoverProvider, SectorMaps
 from discproof.ui.backend.models import TrackModel, TrackRow
 from discproof.ui.backend.notify import notify
 from discproof.verify.accuraterip import ArLookup, ar_disc_id
-from discproof.verify.offsets import find_drive_offset
-from discproof.verify.online import AccurateRipClient, OnlineError, drive_offset_list
+from discproof.verify.calibration import ListedOffset, listed_offset
+from discproof.verify.online import AccurateRipClient, drive_offset_list
 
 log = logging.getLogger(__name__)
 
@@ -527,7 +527,7 @@ class Backend(QObject):
         the wizard confirms it (the list is downloaded at most monthly)."""
 
         def work() -> None:
-            offset, _ = self.drive_list_offset()
+            offset = self.drive_list_offset().offset
             if offset is not None:
                 self._post(lambda: self._list_offset_found(record, offset))
 
@@ -1236,18 +1236,12 @@ class Backend(QObject):
         self._record = record
         self.driveProfileChanged.emit()
 
-    def drive_list_offset(self) -> tuple[int | None, str]:
-        """(offset, description) from the AccurateRip drive list for the current drive."""
+    def drive_list_offset(self) -> ListedOffset:
+        """The current drive's entry in the AccurateRip drive list."""
         inq = self._inquiry
         if inq is None:
-            return None, ""
-        try:
-            entry = find_drive_offset(self._offset_list(), inq.vendor, inq.product)
-        except OnlineError as exc:
-            return None, str(exc)
-        if entry is None or entry.offset is None:
-            return None, "not in the AccurateRip drive list"
-        return entry.offset, f"{entry.vendor} - {entry.model} ({entry.submissions} submissions)"
+            return ListedOffset(None, "")
+        return listed_offset(self._offset_list, inq.vendor, inq.product)
 
     @property
     def store(self) -> DriveStore:
