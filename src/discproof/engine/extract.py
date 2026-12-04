@@ -83,9 +83,8 @@ def track_spans(toc: Toc, settings: ExtractionSettings) -> list[_Span]:
     audio = toc.audio_tracks
     wanted = set(settings.tracks) if settings.tracks is not None else {t.number for t in audio}
     spans = [_Span(t.number, t.start, toc.end(t.number)) for t in audio if t.number in wanted]
-    first = toc.tracks[0]
-    if settings.rip_htoa and first.is_audio and first.number == 1 and first.start > 0:
-        spans.insert(0, _Span(0, 0, first.start))
+    if settings.rip_htoa and toc.htoa_sectors:
+        spans.insert(0, _Span(0, 0, toc.htoa_sectors))
     return spans
 
 
@@ -449,14 +448,14 @@ def detect_htoa(
 ) -> HtoaInfo | None:
     """Read the track 1 pre-gap once. None when track 1 starts at LBA 0 (no HTOA)."""
     toc = toc or source.read_toc()
-    first = toc.tracks[0]
-    if not (first.is_audio and first.number == 1 and first.start > 0):
+    sectors = toc.htoa_sectors
+    if not sectors:
         return None
     reader = Reader(source, toc, profile)
     level = 0
     lba = 0
-    while lba < first.start:
-        n = min(reader.batch, first.start - lba)
+    while lba < sectors:
+        n = min(reader.batch, sectors - lba)
         level = max(level, peak(reader.read(lba, n).audio))
         lba += n
-    return HtoaInfo(first.start, level)
+    return HtoaInfo(sectors, level)

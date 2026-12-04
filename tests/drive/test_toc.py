@@ -76,7 +76,7 @@ def test_enhanced_cd_basic_toc_infers_session() -> None:
 
 def test_mixed_mode_data_first() -> None:
     toc = parse_basic_toc(basic_toc([(1, 0, DATA), (2, 30000, AUDIO)], 50000))
-    assert toc.data_first
+    assert toc.htoa_sectors == 0  # the data track is not a hidden track
     assert not toc.is_enhanced
     assert toc.audio_leadout == 50000
 

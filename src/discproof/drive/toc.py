@@ -113,9 +113,11 @@ class Toc:
         return self.sessions > 1 and self.tracks[-1].is_data and self.tracks[0].is_audio
 
     @property
-    def data_first(self) -> bool:
-        """Mixed-mode CD: track 1 is data."""
-        return self.tracks[0].is_data
+    def htoa_sectors(self) -> int:
+        """Length of the hidden track: the audio before track 1's INDEX 01. 0 when
+        track 1 starts at LBA 0, or is data (mixed mode: there is no hidden track)."""
+        first = self.tracks[0]
+        return first.start if first.is_audio and first.number == 1 else 0
 
     def _session_leadout(self, session: int) -> int | None:
         for s, lba in self.session_leadouts:

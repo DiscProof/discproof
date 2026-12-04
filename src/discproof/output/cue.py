@@ -67,8 +67,8 @@ def render_cue(report: AlbumReport) -> str:
     else:
         lines.append(f"FILE {_q(first.filename)} WAVE")
         _track_header(lines, report, first)
-        if first.number == report.toc.audio_tracks[0].number and first.start > 0:
-            lines.append(f"    PREGAP {_msf(first.start)}")  # not ripped: silence on burn
+        if first.number == 1 and report.toc.htoa_sectors:
+            lines.append(f"    PREGAP {_msf(report.toc.htoa_sectors)}")  # not ripped: silence on burn
         lines.append("    INDEX 01 00:00:00")
 
     for prev, t in itertools.pairwise(tracks):
