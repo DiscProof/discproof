@@ -7,10 +7,11 @@ the click or dropout turns up months later, after the disc is back on the shelf 
 DiscProof addresses that problem. It's a desktop app that copies audio CDs to FLAC files and checks that every track
 came off the disc exactly as it was pressed.
 
-It checks in two ways. First, in its default mode, it reads every part of the disc at least twice and accepts the
-audio only when two reads agree; where they don't, it reads again until they do, or reports the spot it couldn't
-settle. Second, it compares each track with AccurateRip, a database of checksums from other people's copies of the
-same CD. A match means your copy is identical to theirs, which is about as close to proof as a home copy gets.
+It checks in two ways. First, in its default mode, it accepts the audio only when it's sure of every part: two reads
+that agree, or, on a drive that has shown it reports its own read errors, one read with none reported. Where it
+isn't sure, it reads again until it is, or reports the spot it couldn't settle. Second, it compares each track with
+AccurateRip, a database of checksums from other people's copies of the same CD. A match means your copy is identical
+to theirs, which is about as close to proof as a home copy gets.
 
 Both checks depend on knowing your drive: whether it keeps audio in a cache that would make two reads agree when they
 shouldn't, and how far its reads are shifted from the true start of the audio. A short test, run once per drive,
