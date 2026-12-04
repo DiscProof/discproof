@@ -1,23 +1,18 @@
-"""Drive setup wizard: feature detection and read offset, saved to drives.toml."""
+"""Drive setup wizard: the UI front end to drive calibration
+(:mod:`discproof.verify.calibration`), saved to drives.toml."""
 
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
-from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from discproof.config.drives import OffsetSource
 from discproof.drive.sense import DriveError
 from discproof.engine.profile import DriveProfile
 from discproof.ui.backend.controller import Backend
 from discproof.ui.backend.dispatch import run_in_thread
-from discproof.verify.accuraterip import ar_disc_id
-from discproof.verify.features import FeatureDetector, FeatureReport
-from discproof.verify.offsets import offset_candidates
-from discproof.verify.verify import detect_offset_from_disc
+from discproof.verify.calibration import Calibration, apply, measure, propose
 
 
 class DriveWizard(QObject):
@@ -30,9 +25,7 @@ class DriveWizard(QObject):
         self._step = ""
         self._steps: list[str] = []
         self._result: dict[str, Any] = {}
-        self._report: FeatureReport | None = None
-        self._candidates: list[int] = []
-        self._list_offset: int | None = None
+        self._cal: Calibration | None = None
         self._offset: int | None = None
         self._error = ""
 
@@ -44,7 +37,7 @@ class DriveWizard(QObject):
             "result": dict(self._result),
             "error": self._error,
             "offset": self._offset if self._offset is not None else 0,
-            "hasResult": self._report is not None,
+            "hasResult": self._cal is not None,
         }
 
     status = Property("QVariantMap", _get, notify=changed)
@@ -62,13 +55,15 @@ class DriveWizard(QObject):
             self._error = "Insert an audio CD first." if disc is None else ""
             self.changed.emit()
             return
-        self._running, self._steps, self._error, self._report = True, [], "", None
+        self._running, self._steps, self._error, self._cal = True, [], "", None
         self._result = {}
         self.changed.emit()
         post = b.post
         lookup = b.ar_lookup
-        responses, in_db = lookup.responses, lookup.in_database
         base = b.record.profile if b.record else DriveProfile()
+
+        def step(text: str) -> None:
+            post(lambda: self._set_step(text))
 
         def work() -> None:
             try:
@@ -82,29 +77,24 @@ class DriveWizard(QObject):
                 with contextlib.suppress(AttributeError, DriveError):
                     caps = drive.capabilities()  # type: ignore[attr-defined]
                 max_x = caps.max_read_speed_x if caps and caps.max_read_speed_x else 48.0
-                detector = FeatureDetector(
+                step("Looking up the AccurateRip drive offset list")
+                listed = b.drive_list_offset()
+                cal = measure(
                     drive,
                     disc.toc,
+                    base,
+                    lookup=lookup,
+                    listed=listed,
                     max_speed_x=max_x,
-                    on_step=lambda s: post(lambda: self._set_step(s)),
+                    on_step=step,
                 )
-                report = detector.run()
-                post(lambda: self._set_step("Looking up the AccurateRip drive offset list"))
-                list_offset, list_info = b.drive_list_offset()
-                candidates: list[int] = []
-                if responses:
-                    post(lambda: self._set_step("Detecting the read offset from this disc"))
-                    matches = detect_offset_from_disc(
-                        drive, disc.toc, list(responses), report.apply(base)
-                    )
-                    candidates = offset_candidates(matches)
             except DriveError as exc:
                 msg = str(exc)
                 post(lambda: self._failed(msg))
                 return
             finally:
                 drive.close()
-            post(lambda: self._finished(report, list_offset, list_info, candidates, in_db))
+            post(lambda: self._finished(cal))
 
         run_in_thread("drive-wizard", work)
 
@@ -113,44 +103,15 @@ class DriveWizard(QObject):
         self._error = message
         self.changed.emit()
 
-    def _finished(
-        self,
-        report: FeatureReport,
-        list_offset: int | None,
-        list_info: str,
-        candidates: list[int],
-        in_db: bool | None,
-    ) -> None:
-        self._running = False
-        self._report = report
-        self._candidates = candidates
-        self._list_offset = list_offset
+    def _finished(self, cal: Calibration) -> None:
+        self._cal = cal
         rec = self.backend.record
-        confirmed = rec.confirmed_offset() if rec else None
-        # Proposal: an offset confirmed by discs, else the drive list (if this disc
-        # does not contradict it), else this disc's single candidate.
-        if confirmed is not None:
-            proposed = confirmed
-        elif list_offset is not None and (not candidates or list_offset in candidates):
-            proposed = list_offset
-        elif len(candidates) == 1:
-            proposed = candidates[0]
-        else:
-            proposed = rec.profile.read_offset if rec else 0
+        proposed = propose(rec, cal) if rec else 0
         self._offset = proposed
+        report = cal.features
+        assert report is not None  # the wizard always detects features
         c = report.cache
-        if not candidates:
-            disc_note = (
-                "This disc is not in AccurateRip"
-                if in_db is False
-                else "AccurateRip could not be checked"
-                if in_db is None
-                else "No offset matched on this disc"
-            )
-        elif len(candidates) == 1:
-            disc_note = f"This disc supports {candidates[0]:+d}"
-        else:
-            disc_note = f"This disc has pressings at {len(candidates)} offsets (ambiguous)"
+        listed = cal.listed.offset
         self._result = {
             "caches": c.caches_audio,
             "cacheSectors": c.cache_sectors or 0,
@@ -161,11 +122,11 @@ class DriveWizard(QObject):
             "c2Trusted": report.c2.trusted,
             "c2Tested": report.c2.tested,
             "overread": report.overread_leadin and report.overread_leadout,
-            "listOffset": list_offset if list_offset is not None else "",
-            "listInfo": list_info,
-            "discNote": disc_note,
-            "candidates": candidates,
-            "listAgrees": list_offset is not None and list_offset in candidates,
+            "listOffset": listed if listed is not None else "",
+            "listInfo": cal.listed.info,
+            "discNote": cal.disc_note,
+            "candidates": list(cal.candidates),
+            "listAgrees": listed is not None and listed in cal.candidates,
             "proposed": proposed,
             "notes": list(report.notes),
         }
@@ -181,25 +142,11 @@ class DriveWizard(QObject):
     @Slot(result=bool)
     def save(self) -> bool:
         b = self.backend
-        rec, report = b.record, self._report
-        if rec is None or report is None:
+        rec, cal = b.record, self._cal
+        if rec is None or cal is None:
             return False
-        rec.profile = report.apply(rec.profile)
-        disc = b.disc
-        if disc is not None and self._candidates:
-            rec.observe_offsets(ar_disc_id(disc.toc).filename, self._candidates)
         chosen = self._offset if self._offset is not None else rec.profile.read_offset
-        if rec.offset_source is not OffsetSource.DISC or chosen != rec.profile.read_offset:
-            if chosen == self._list_offset:
-                source = OffsetSource.DRIVE_LIST
-            elif len(self._candidates) == 1 and chosen == self._candidates[0]:
-                source = OffsetSource.DISC
-            else:
-                source = OffsetSource.MANUAL
-            rec.set_offset(chosen, source)
-        rec.profile = replace(rec.profile)
-        rec.features_tested = dt.date.today().isoformat()
-        rec.notes = list(report.notes)
+        apply(rec, cal, chosen)
         try:
             b.store.save()
         except OSError as exc:
