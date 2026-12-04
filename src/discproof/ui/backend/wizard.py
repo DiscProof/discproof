@@ -67,33 +67,27 @@ class DriveWizard(QObject):
 
         def work() -> None:
             try:
-                drive = b.open_drive(path)
-            except DriveError as exc:
+                with b.use_drive(path, purpose="drive setup") as u:
+                    drive = u.drive
+                    caps = None
+                    with contextlib.suppress(AttributeError, DriveError):
+                        caps = drive.capabilities()  # type: ignore[attr-defined]
+                    max_x = caps.max_read_speed_x if caps and caps.max_read_speed_x else 48.0
+                    step("Looking up the AccurateRip drive offset list")
+                    listed = b.drive_list_offset()
+                    cal = measure(
+                        drive,
+                        disc.toc,
+                        base,
+                        lookup=lookup,
+                        listed=listed,
+                        max_speed_x=max_x,
+                        on_step=step,
+                    )
+            except DriveError as exc:  # DriveBusyError too: its message says why
                 msg = str(exc)
                 post(lambda: self._failed(msg))
                 return
-            try:
-                caps = None
-                with contextlib.suppress(AttributeError, DriveError):
-                    caps = drive.capabilities()  # type: ignore[attr-defined]
-                max_x = caps.max_read_speed_x if caps and caps.max_read_speed_x else 48.0
-                step("Looking up the AccurateRip drive offset list")
-                listed = b.drive_list_offset()
-                cal = measure(
-                    drive,
-                    disc.toc,
-                    base,
-                    lookup=lookup,
-                    listed=listed,
-                    max_speed_x=max_x,
-                    on_step=step,
-                )
-            except DriveError as exc:
-                msg = str(exc)
-                post(lambda: self._failed(msg))
-                return
-            finally:
-                drive.close()
             post(lambda: self._finished(cal))
 
         run_in_thread("drive-wizard", work)

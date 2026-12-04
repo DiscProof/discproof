@@ -16,19 +16,28 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from PySide6.QtCore import Property, QBuffer, QIODevice, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from discproof.config.drives import DriveRecord, DriveStore, OffsetSource
 from discproof.config.settings import load_settings, save_settings
-from discproof.drive.device import DiscInfo, Drive
+from discproof.drive.device import DiscInfo
 from discproof.drive.enumerate import DriveInfo, list_drives
 from discproof.drive.msf import frames_to_length, frames_to_timestamp
 from discproof.drive.sense import DriveError, MediumNotPresentError, NotReadyError
+from discproof.drive_access import (
+    DriveAccess,
+    DriveBusyError,
+    DriveFactory,
+    DriveSession,
+    DriveUse,
+    open_drive,
+)
 from discproof.engine.control import RipControl
 from discproof.engine.events import (
     BlockDone,
@@ -42,7 +51,6 @@ from discproof.engine.events import (
 from discproof.engine.extract import track_spans
 from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, Mode
-from discproof.engine.source import AudioSource
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
 from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
@@ -88,26 +96,6 @@ _TONES = {
 PROGRESS_INTERVAL_S = 0.2
 
 
-class DriveSession(AudioSource, Protocol):
-    """What the backend needs from an opened drive (a real Drive, or a fake in tests)."""
-
-    def inquiry(self) -> Any: ...
-    def wait_ready(self, timeout_s: float = 30.0, poll_s: float = 0.5) -> bool: ...
-    def read_disc_info(self, *, isrc: bool = True, cdtext: bool = True) -> DiscInfo: ...
-    def read_mcn(self) -> str | None: ...
-    def read_cdtext(self) -> Any: ...
-    def read_isrc(self, track: int) -> str | None: ...
-    def eject(self) -> None: ...
-    def close(self) -> None: ...
-
-
-DriveFactory = Callable[[str], DriveSession]
-
-
-def _open_drive(path: str) -> DriveSession:
-    return Drive.open(path)
-
-
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
     h, rest = divmod(seconds, 3600)
@@ -134,7 +122,7 @@ class Backend(QObject):
     def __init__(
         self,
         *,
-        drive_factory: DriveFactory = _open_drive,
+        drive_factory: DriveFactory = open_drive,
         enumerate_drives: Callable[[], list[DriveInfo]] = list_drives,
         metadata: MetadataService | None = None,
         ar_client: AccurateRipClient | None = None,
@@ -148,7 +136,7 @@ class Backend(QObject):
     ) -> None:
         super().__init__()
         self._dispatch = Dispatcher()
-        self._factory = drive_factory
+        self._access = DriveAccess(drive_factory)
         self._enumerate = enumerate_drives
         self._settings_file = settings_file
         self._settings = load_settings(settings_file)
@@ -186,7 +174,6 @@ class Backend(QObject):
         self._map_versions: dict[int, int] = {}
         self._generation = 0  # bumps on every new disc; stale worker results are dropped
         # CD-Text and ISRCs are slow (~6 s each on some drives); read after the TOC.
-        self._extras_thread: threading.Thread | None = None
         self._extras_cancel = threading.Event()
 
     # ------------------------------------------------------------ properties
@@ -334,8 +321,9 @@ class Backend(QObject):
         """Run ``fn`` on the GUI thread (for helpers such as the drive wizard)."""
         self._dispatch.post(fn)
 
-    def open_drive(self, path: str) -> DriveSession:
-        return self._factory(path)
+    def use_drive(self, path: str, *, purpose: str) -> AbstractContextManager[DriveUse]:
+        """The drive for one foreground user (see :class:`DriveAccess`)."""
+        return self._access.use(path, purpose=purpose)
 
     def _service(self) -> MetadataService:
         if self._metadata is None:
@@ -420,36 +408,35 @@ class Backend(QObject):
         if not keep:
             self._set_state("reading", "Reading disc…")
 
-        self._stop_extras()
+        self._extras_cancel.set()  # the previous disc's CD-Text/ISRC reader stops
         cancel = threading.Event()
         self._extras_cancel = cancel
 
         def work() -> None:
             try:
-                drive = self._factory(path)
-            except DriveError as exc:
-                msg = str(exc)
-                self._post(lambda: self._set_state("error", msg))
-                return
-            try:
-                inquiry = drive.inquiry()
-                if not drive.wait_ready(3.0):
-                    self._post(lambda: self._disc_missing(gen, inquiry))
-                    return
-                # Fast part: TOC and MCN (milliseconds) -> show the disc, start lookup.
-                toc = drive.read_toc()
-                info = DiscInfo(toc=toc, mcn=drive.read_mcn())
-                self._post(lambda: self._disc_loaded(gen, inquiry, info))
-                self._read_extras(drive, gen, info, cancel)
+                # Background: a rip or drive setup interrupts the slow CD-Text and
+                # ISRC reads rather than share the drive with them.
+                with self._access.use(path, background=True, purpose="reading the disc") as u:
+                    drive = u.drive
+                    inquiry = drive.inquiry()
+                    if not drive.wait_ready(3.0):
+                        self._post(lambda: self._disc_missing(gen, inquiry))
+                        return
+                    # Fast part: TOC and MCN (milliseconds) -> show the disc, start lookup.
+                    toc = drive.read_toc()
+                    info = DiscInfo(toc=toc, mcn=drive.read_mcn())
+                    self._post(lambda: self._disc_loaded(gen, inquiry, info))
+                    self._read_extras(drive, gen, info, cancel, u.interrupted)
             except (MediumNotPresentError, NotReadyError):
                 self._post(lambda: self._disc_missing(gen, None))
+            except DriveBusyError as exc:
+                msg = str(exc)
+                self._post(lambda: self._set_message(msg))
             except DriveError as exc:
                 msg = f"Cannot read the disc: {exc}"
                 self._post(lambda: self._set_state("error", msg))
-            finally:
-                drive.close()
 
-        self._extras_thread = run_in_thread("read-disc", work)
+        run_in_thread("read-disc", work)
 
     #: If this many leading tracks have no ISRC, assume none do (each miss can take
     #: ~6 s while the drive scans the sub-channel; discs carry ISRCs on all tracks or
@@ -457,21 +444,32 @@ class Backend(QObject):
     ISRC_PROBE_TRACKS = 2
 
     def _read_extras(
-        self, drive: DriveSession, gen: int, info: DiscInfo, cancel: threading.Event
+        self,
+        drive: DriveSession,
+        gen: int,
+        info: DiscInfo,
+        cancel: threading.Event,
+        interrupted: threading.Event,
     ) -> None:
-        """Slow part, still on the reading thread: CD-Text, then ISRCs."""
+        """Slow part, still on the reading thread: CD-Text, then ISRCs, checked
+        between commands. ``cancel`` (a new disc) drops everything. ``interrupted``
+        (the drive is wanted elsewhere) stops reading but keeps what was read, and
+        always reports CD-Text, None if it was not read: identification waits for it
+        before trying Discogs."""
         if cancel.is_set():
             return
-        try:
-            cdtext = drive.read_cdtext()
-        except DriveError:
-            cdtext = None
-        if not cancel.is_set():  # None too: Discogs waits until CD-Text has settled
+        cdtext = None
+        if not interrupted.is_set():
+            try:
+                cdtext = drive.read_cdtext()
+            except DriveError:
+                cdtext = None
+        if not cancel.is_set():
             self._post(lambda: self._cdtext_read(gen, cdtext))
         isrcs: dict[int, str] = {}
         for i, track in enumerate(info.toc.audio_tracks):
-            if cancel.is_set():
-                return
+            if cancel.is_set() or interrupted.is_set():
+                break
             if i >= self.ISRC_PROBE_TRACKS and not isrcs:
                 break
             try:
@@ -482,12 +480,6 @@ class Backend(QObject):
                 isrcs[track.number] = code
         if isrcs and not cancel.is_set():
             self._post(lambda: self._isrcs_read(gen, isrcs))
-
-    def _stop_extras(self, wait: float = 0.0) -> None:
-        self._extras_cancel.set()
-        t = self._extras_thread
-        if wait and t is not None and t.is_alive() and t is not threading.current_thread():
-            t.join(wait)
 
     def _cdtext_read(self, gen: int, cdtext: Any) -> None:
         if gen != self._generation or self._disc is None or self._ident is None:
@@ -940,24 +932,20 @@ class Backend(QObject):
         def work() -> None:
             output: AlbumOutput | None = None
             error: str | None = None
-            self._stop_extras(wait=15.0)  # the rip needs the drive to itself
             try:
-                drive = self._factory(path)
-            except DriveError as exc:
-                msg = str(exc)
-                self._post(lambda: self._rip_failed(gen, msg))
-                return
-            try:
-                output = rip(drive, job, control=control, on_event=lambda e: self._on_event(gen, e))
+                with self._access.use(path, purpose="ripping") as u:
+                    output = rip(
+                        u.drive, job, control=control, on_event=lambda e: self._on_event(gen, e)
+                    )
             except RipAbortedError as exc:
+                error = str(exc)
+            except DriveBusyError as exc:
                 error = str(exc)
             except DriveError as exc:
                 error = f"Drive error: {exc}"
             except Exception as exc:  # report anything rather than dying silently
                 log.exception("rip failed")
                 error = f"Rip failed: {exc}"
-            finally:
-                drive.close()
             if error is not None:
                 err = error
                 self._post(lambda: self._rip_failed(gen, err))
@@ -1171,11 +1159,12 @@ class Backend(QObject):
 
         def work() -> None:
             try:
-                drive = self._factory(path)
-                try:
-                    drive.eject()
-                finally:
-                    drive.close()
+                with self._access.use(path, purpose="ejecting") as u:
+                    u.drive.eject()
+            except DriveBusyError as exc:
+                msg = str(exc)
+                self._post(lambda: self._set_message(msg))
+                return
             except DriveError as exc:
                 msg = f"Cannot eject: {exc}"
                 self._post(lambda: self._set_message(msg))
@@ -1238,4 +1227,4 @@ class Backend(QObject):
         return dt.datetime.now()
 
 
-__all__ = ["Backend", "DriveSession"]
+__all__ = ["Backend", "DriveSession"]  # DriveSession: re-exported for older imports
