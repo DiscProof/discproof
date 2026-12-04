@@ -426,11 +426,7 @@ class Backend(QObject):
                     toc = drive.read_toc()
                     info = DiscInfo(toc=toc, mcn=drive.read_mcn())
                     self._post(lambda: self._disc_loaded(gen, inquiry, info))
-
-                    def stopped() -> bool:
-                        return cancel.is_set() or u.interrupted.is_set()
-
-                    self._read_extras(drive, gen, info, stopped)
+                    self._read_extras(drive, gen, info, cancel, u.interrupted)
             except (MediumNotPresentError, NotReadyError):
                 self._post(lambda: self._disc_missing(gen, None))
             except DriveBusyError as exc:
@@ -448,22 +444,32 @@ class Backend(QObject):
     ISRC_PROBE_TRACKS = 2
 
     def _read_extras(
-        self, drive: DriveSession, gen: int, info: DiscInfo, stopped: Callable[[], bool]
+        self,
+        drive: DriveSession,
+        gen: int,
+        info: DiscInfo,
+        cancel: threading.Event,
+        interrupted: threading.Event,
     ) -> None:
-        """Slow part, still on the reading thread: CD-Text, then ISRCs. Checks
-        ``stopped`` between commands (a new disc, or the drive wanted elsewhere)."""
-        if stopped():
+        """Slow part, still on the reading thread: CD-Text, then ISRCs, checked
+        between commands. ``cancel`` (a new disc) drops everything. ``interrupted``
+        (the drive is wanted elsewhere) stops reading but keeps what was read, and
+        always reports CD-Text, None if it was not read: identification waits for it
+        before trying Discogs."""
+        if cancel.is_set():
             return
-        try:
-            cdtext = drive.read_cdtext()
-        except DriveError:
-            cdtext = None
-        if not stopped():  # None too: Discogs waits until CD-Text has settled
+        cdtext = None
+        if not interrupted.is_set():
+            try:
+                cdtext = drive.read_cdtext()
+            except DriveError:
+                cdtext = None
+        if not cancel.is_set():
             self._post(lambda: self._cdtext_read(gen, cdtext))
         isrcs: dict[int, str] = {}
         for i, track in enumerate(info.toc.audio_tracks):
-            if stopped():
-                return
+            if cancel.is_set() or interrupted.is_set():
+                break
             if i >= self.ISRC_PROBE_TRACKS and not isrcs:
                 break
             try:
@@ -472,7 +478,7 @@ class Backend(QObject):
                 code = None
             if code:
                 isrcs[track.number] = code
-        if isrcs and not stopped():
+        if isrcs and not cancel.is_set():
             self._post(lambda: self._isrcs_read(gen, isrcs))
 
     def _cdtext_read(self, gen: int, cdtext: Any) -> None:

@@ -447,3 +447,38 @@ def test_drive_setup_never_shares_the_drive_with_the_isrc_reader(
     )
     assert w.property("status")["hasResult"], w.property("status")["error"]
     assert busy["most"] == 1
+
+
+def test_cdtext_read_before_drive_setup_interrupts_is_kept(qapp: object, tmp_path: Path) -> None:
+    """Drive setup stops the background reader, but what it already read is still used
+    (and identification, which waits for CD-Text before trying Discogs, goes on)."""
+    import threading as _threading
+    import time as _time
+
+    from discproof.ui.backend.controller import Backend
+    from discproof.ui.backend.demo import demo_backend_kwargs
+    from discproof.ui.backend.wizard import DriveWizard
+
+    kw = demo_backend_kwargs(speed=0)
+    session = kw["drive_factory"]("x")
+    reading = _threading.Event()
+
+    def slow_cdtext():  # type: ignore[no-untyped-def]
+        reading.set()
+        _time.sleep(1.0)
+        return cdtext_sample()
+
+    session.read_cdtext = slow_cdtext
+    session.read_isrc = lambda track: None
+    offline_metadata(kw, delay=0.0)
+    b = Backend(**kw)
+    b.refreshDrives()
+    assert reading.wait(5)
+    wait_until(lambda: b.property("discPresent") is True)
+    w = DriveWizard(b)
+    w.start()  # interrupts the reader while CD-Text is being read
+    wait_until(
+        lambda: w.property("status")["hasResult"] or w.property("status")["error"], timeout=60
+    )
+    assert w.property("status")["hasResult"], w.property("status")["error"]
+    wait_until(lambda: b.property("album").get("title") == "From CD-Text", timeout=10)
