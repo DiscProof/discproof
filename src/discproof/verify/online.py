@@ -13,7 +13,7 @@ import httpx
 
 from discproof import __version__
 from discproof.config import paths
-from discproof.verify.accuraterip import ArDiscId, ArResponse, parse_ar_bin
+from discproof.verify.accuraterip import ArDiscId, ArLookup, ArResponse, parse_ar_bin
 from discproof.verify.offsets import (
     DRIVE_OFFSETS_URL,
     DriveOffsetEntry,
@@ -63,6 +63,14 @@ class AccurateRipClient:
         tmp.write_bytes(r.content)
         tmp.replace(cached)
         return responses
+
+    def fetch(self, disc: ArDiscId) -> ArLookup:
+        """:meth:`lookup` as a value: what to rip with, never an exception."""
+        try:
+            responses = self.lookup(disc)
+        except OnlineError as exc:
+            return ArLookup.failed(str(exc))
+        return ArLookup.absent() if responses is None else ArLookup.found(responses)
 
 
 def drive_offset_list(

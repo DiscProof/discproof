@@ -15,6 +15,7 @@ from discproof.engine.control import RipControl
 from discproof.engine.profile import DriveProfile, ExtractionSettings
 from discproof.output.album import ExistingPolicy, OutputSettings
 from discproof.rip import GapsFound, RipAbortedError, RipEvent, RipJob, TrackRipped, rip
+from discproof.verify.accuraterip import ArLookup
 
 NO_CACHE = DriveProfile(caches_audio=False)
 
@@ -27,8 +28,7 @@ def job(tmp_path: Path, toc, audio: bytes | None = None, **kw) -> RipJob:  # typ
         "profile": NO_CACHE,
         "extraction": ExtractionSettings(),
         "drive_name": "VIRTUAL DRIVE",
-        "ar_responses": responses(audio, toc) if audio is not None else None,
-        "ar_in_database": audio is not None,
+        "ar": ArLookup.found(responses(audio, toc)) if audio is not None else ArLookup(),
     }
     fields.update(kw)
     return RipJob(**fields)  # type: ignore[arg-type]

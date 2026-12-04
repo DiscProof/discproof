@@ -66,7 +66,8 @@ class DriveWizard(QObject):
         self._result = {}
         self.changed.emit()
         post = b.post
-        responses, in_db, _ = b.ar_state
+        lookup = b.ar_lookup
+        responses, in_db = lookup.responses, lookup.in_database
         base = b.record.profile if b.record else DriveProfile()
 
         def work() -> None:
@@ -94,7 +95,7 @@ class DriveWizard(QObject):
                 if responses:
                     post(lambda: self._set_step("Detecting the read offset from this disc"))
                     matches = detect_offset_from_disc(
-                        drive, disc.toc, responses, report.apply(base)
+                        drive, disc.toc, list(responses), report.apply(base)
                     )
                     candidates = offset_candidates(matches)
             except DriveError as exc:

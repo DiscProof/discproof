@@ -11,7 +11,7 @@ from discproof.engine.events import TrackResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Quality
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
 from discproof.output.report import AlbumReport, TrackReport
-from discproof.verify.accuraterip import ArChecksums, TrackVerdict
+from discproof.verify.accuraterip import ArChecksums, ArLookup, TrackVerdict
 from discproof.verify.offsets import OffsetMatch
 
 TOC = Toc(
@@ -89,7 +89,7 @@ def clean_report() -> AlbumReport:
         mb_disc_id="ja.BwnUGq1ZK9zJWEzpsQhrOips-",
         cddb_id=0x910D690C,
         ar_disc="dBAR-003-0000a1b2-0001c3d4-910d690c.bin",
-        ar_in_database=True,
+        ar_lookup=ArLookup.found([]),
         mcn="0075994542423",
     )
 
@@ -154,8 +154,7 @@ def offline_report() -> AlbumReport:
     return replace(
         base,
         tracks=base.tracks[:1],
-        ar_in_database=None,
-        ar_error="AccurateRip unreachable: no route to host",
+        ar_lookup=ArLookup.failed("AccurateRip unreachable: no route to host"),
         release=replace(RELEASE, source=Source.MANUAL, release_id=None),
         cancelled=True,
     )

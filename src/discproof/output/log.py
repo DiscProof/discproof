@@ -15,6 +15,7 @@ from discproof.drive.msf import frames_to_timestamp
 from discproof.engine.gaps import QUIET_PEAK
 from discproof.engine.profile import CacheDefeat, Mode
 from discproof.metadata.model import Source
+from discproof.output.outcome import TrackAr
 from discproof.output.report import AlbumReport, TrackReport
 
 _MONTHS = [
@@ -132,19 +133,19 @@ def _toc(report: AlbumReport) -> list[str]:
 
 
 def _ar_line(t: TrackReport, report: AlbumReport) -> str:
-    v = t.ar
-    if t.number == 0:
+    status = report.track_ar(t)
+    if status is TrackAr.NOT_APPLICABLE:
         return "AccurateRip: not applicable to the hidden track"
-    if report.ar_in_database is None:
-        return "AccurateRip: not checked" + (f" ({report.ar_error})" if report.ar_error else "")
+    lookup = report.ar_lookup
+    if lookup.in_database is None:
+        return "AccurateRip: not checked" + (f" ({lookup.error})" if lookup.error else "")
+    v = t.ar
     if v is None:
         return "AccurateRip: no result"
     sums = f"[v1 {v.checksums.v1:08X}, v2 {v.checksums.v2:08X}]"
-    if not report.ar_in_database:
-        return f"Track not present in AccurateRip database  {sums}"
-    if v.accurate:
+    if status is TrackAr.ACCURATE:
         return f"Accurately ripped (confidence {v.confidence}, {v.versions})  {sums}"
-    if v.max_confidence:
+    if status is TrackAr.NOT_ACCURATE:
         return f"Cannot be verified as accurate (database confidence {v.max_confidence})  {sums}"
     return f"Track not present in AccurateRip database  {sums}"
 
@@ -185,31 +186,34 @@ def _track(t: TrackReport, report: AlbumReport) -> list[str]:
 def _summary(report: AlbumReport) -> list[str]:
     lines: list[str] = []
     numbered = [t for t in report.tracks if t.number > 0]
-    if report.ar_in_database is None:
+    lookup = report.ar_lookup
+    if lookup.in_database is None:
         msg = "AccurateRip was not checked"
-        lines.append(msg + (f": {report.ar_error}" if report.ar_error else ""))
-    elif not report.ar_in_database:
+        lines.append(msg + (f": {lookup.error}" if lookup.error else ""))
+    elif not lookup.in_database:
         lines.append("None of the tracks are present in the AccurateRip database")
     else:
-        accurate = [t for t in numbered if t.ar and t.ar.accurate]
         lines.append("AccurateRip summary")
         lines.append("")
+        accurate = 0
         for t in numbered:
-            v = t.ar
-            if v and v.accurate:
+            status, v = report.track_ar(t), t.ar
+            if status is TrackAr.ACCURATE and v is not None:
+                accurate += 1
                 state = f"accurately ripped (confidence {v.confidence}, {v.versions})"
-            elif v and v.max_confidence:
+            elif status is TrackAr.NOT_ACCURATE:
                 state = "cannot be verified as accurate"
             else:
                 state = "not present in database"
             lines.append(f"Track {t.number:2d}  {state}")
         lines.append("")
-        if len(accurate) == len(numbered):
+        if not numbered:
+            lines.append("No tracks were ripped")
+        elif accurate == len(numbered):
             lines.append("All tracks accurately ripped")
         else:
             lines.append(
-                f"{len(numbered) - len(accurate)} track(s) not verified, "
-                f"{len(accurate)} accurately ripped"
+                f"{len(numbered) - accurate} track(s) not verified, {accurate} accurately ripped"
             )
         for p in report.pressings:
             tracks = ", ".join(str(n) for n in p.tracks)

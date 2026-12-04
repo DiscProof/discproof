@@ -34,9 +34,10 @@ from discproof.output.encoder import (
 )
 from discproof.output.log import render_log
 from discproof.output.naming import DEFAULT_TEMPLATE, render, sanitize, track_fields
+from discproof.output.outcome import RipOutcome, rip_outcome, track_ar
 from discproof.output.report import AlbumReport, TrackReport
 from discproof.output.tags import build_tags
-from discproof.verify.accuraterip import ArResponse, TrackVerdict, cddb_disc_id
+from discproof.verify.accuraterip import ArLookup, TrackVerdict, cddb_disc_id
 from discproof.verify.verify import IncrementalVerifier
 
 
@@ -73,6 +74,10 @@ class AlbumOutput:
     @property
     def ok(self) -> bool:
         return self.report.ok and not self.errors
+
+    @property
+    def outcome(self) -> RipOutcome:
+        return rip_outcome(self.report, self.errors)
 
 
 def _track_meta(release: ReleaseMeta, number: int) -> TrackMeta:
@@ -138,9 +143,7 @@ class AlbumWriter:
         profile: DriveProfile,
         extraction: ExtractionSettings,
         cover: Cover | None = None,
-        ar_responses: list[ArResponse] | None = None,
-        ar_in_database: bool | None = None,
-        ar_error: str | None = None,
+        ar: ArLookup | None = None,
         pregaps: dict[int, int] | None = None,
         gap_peaks: dict[int, int | None] | None = None,
         notes: list[str] | None = None,
@@ -154,15 +157,17 @@ class AlbumWriter:
         self.profile = profile
         self.extraction = extraction
         self.cover = cover
-        self.ar_in_database = ar_in_database
-        self.ar_error = ar_error
+        self.ar = ar or ArLookup()
         self.pregaps = pregaps or {}
         self.gap_peaks = gap_peaks or {}
         self.notes = list(notes or [])
         self._now = now
         self._on_encoded = on_encoded
         self.disc_id = mb_disc_id(disc.toc)
-        self.verifier = IncrementalVerifier(disc.toc, ar_responses if ar_in_database else None)
+        responses = self.ar.responses
+        self.verifier = IncrementalVerifier(
+            disc.toc, list(responses) if responses is not None else None
+        )
         self.verdicts: dict[int, TrackVerdict] = {}
         self.folder: Path | None = None
         self.files: dict[int, Path] = {}
@@ -207,8 +212,8 @@ class AlbumWriter:
             self.release,
             meta,
             disc_id=self.disc_id,
-            ar_confidence=verdict.confidence if verdict and verdict.accurate else None,
-            ar_in_database=self.ar_in_database,
+            ar=track_ar(number, verdict, self.ar),
+            ar_confidence=verdict.confidence if verdict else 0,
         )
         _, filename = track_name(self.settings, self.release, number)
         dest = self.folder / filename
@@ -305,8 +310,7 @@ class AlbumWriter:
             mb_disc_id=self.disc_id,
             cddb_id=cddb_disc_id(toc),
             ar_disc=ar.disc.filename,
-            ar_in_database=self.ar_in_database,
-            ar_error=self.ar_error,
+            ar_lookup=self.ar,
             pressings=ar.pressings,
             mcn=self.disc.mcn,
             flac_level=self.settings.flac_level,

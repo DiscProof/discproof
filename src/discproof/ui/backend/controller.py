@@ -56,6 +56,7 @@ from discproof.output.album import (
     track_name,
 )
 from discproof.output.naming import TemplateError
+from discproof.output.outcome import RipVerdict, TrackAr
 from discproof.rip import (
     GapsFound,
     GapsProbing,
@@ -69,11 +70,21 @@ from discproof.ui.backend.dispatch import Dispatcher, run_in_thread
 from discproof.ui.backend.images import CoverProvider, SectorMaps
 from discproof.ui.backend.models import TrackModel, TrackRow
 from discproof.ui.backend.notify import notify
-from discproof.verify.accuraterip import ArResponse, ar_disc_id
+from discproof.verify.accuraterip import ArLookup, ar_disc_id
 from discproof.verify.offsets import find_drive_offset
 from discproof.verify.online import AccurateRipClient, OnlineError, drive_offset_list
 
 log = logging.getLogger(__name__)
+
+#: The results card's tone (a Theme colour role) for each rip outcome.
+_TONES = {
+    RipVerdict.CANCELLED: "warning",
+    RipVerdict.ERRORS: "negative",
+    RipVerdict.ACCURATE: "positive",
+    RipVerdict.NOT_ALL_ACCURATE: "warning",
+    RipVerdict.NOT_IN_DATABASE: "info",
+    RipVerdict.NOT_CHECKED: "info",
+}
 
 PROGRESS_INTERVAL_S = 0.2
 
@@ -172,7 +183,7 @@ class Backend(QObject):
         self._release: ReleaseMeta | None = None  # the edited copy
         self._cover: Cover | None = None
         self._cover_serial = 0
-        self._ar: tuple[list[ArResponse] | None, bool | None, str | None] = (None, None, None)
+        self._ar = ArLookup()
         self._rip: dict[str, Any] = {"active": False}
         self._results: dict[str, Any] = {"visible": False}
         self._rip_control: RipControl | None = None
@@ -393,7 +404,7 @@ class Backend(QObject):
         self._id, self._release = None, None
         self._cover = None
         self.cover_provider.set_jpeg(None)
-        self._ar = (None, None, None)
+        self._ar = ArLookup()
         self._results = {"visible": False}
         self.tracks.reset([])
         self.albumChanged.emit()
@@ -628,16 +639,8 @@ class Backend(QObject):
                 releases, errors = self._service().search_musicbrainz(disc.toc)
                 self._post(lambda: self._musicbrainz_done(ident, releases, errors))
             # AccurateRip answer, needed when ripping: fetch it now.
-            try:
-                ar = self._ar_service().lookup(ar_disc_id(disc.toc))
-                state: tuple[list[ArResponse] | None, bool | None, str | None] = (
-                    ar,
-                    ar is not None,
-                    None,
-                )
-            except OnlineError as exc:
-                state = (None, None, str(exc))
-            self._post(lambda: self._ar_done(gen, state))
+            lookup = self._ar_service().fetch(ar_disc_id(disc.toc))
+            self._post(lambda: self._ar_done(gen, lookup))
 
         run_in_thread("lookup", work)
 
@@ -660,11 +663,9 @@ class Backend(QObject):
         if ident is self._ident:
             self._apply(ident.add_discogs(found, errors))
 
-    def _ar_done(
-        self, gen: int, state: tuple[list[ArResponse] | None, bool | None, str | None]
-    ) -> None:
+    def _ar_done(self, gen: int, lookup: ArLookup) -> None:
         if gen == self._generation:
-            self._ar = state
+            self._ar = lookup
 
     def _fetch_cover(self) -> None:
         release = self._release
@@ -923,7 +924,6 @@ class Backend(QObject):
         if disc is None or release is None or path is None:
             return
         settings = self._extraction_settings(mode)
-        ar_responses, ar_in_db, ar_error = self._ar
         inquiry = self._inquiry
         job = RipJob(
             disc=disc,
@@ -937,9 +937,7 @@ class Backend(QObject):
                 else path
             ),
             cover=self._cover,
-            ar_responses=ar_responses,
-            ar_in_database=ar_in_db,
-            ar_error=ar_error,
+            ar=self._ar,
             detect_gaps=self._settings.detect_gaps,
             eject=self._settings.eject_when_done,
         )
@@ -1112,9 +1110,9 @@ class Backend(QObject):
             return
         if r.suspicious or r.crc_mismatch:
             status = "suspicious"
-        elif verdict is not None and verdict.accurate:
+        elif e.ar is TrackAr.ACCURATE:
             status = "accurate"
-        elif verdict is not None and self._ar[1] and verdict.max_confidence:
+        elif e.ar is TrackAr.NOT_ACCURATE:
             status = "notaccurate"
         else:
             status = "ok"
@@ -1131,31 +1129,17 @@ class Backend(QObject):
         for t in report.tracks:
             if t.error:
                 self.tracks.update(t.number, status="error")
-        numbered = [t for t in report.tracks if t.number > 0]
-        accurate = sum(1 for t in numbered if t.ar and t.ar.accurate)
-        suspicious = sum(1 for t in report.tracks if t.rip and t.rip.suspicious)
+        outcome = out.outcome
+        headline = outcome.headline
         elapsed = self._clock() - self._started
-        if report.cancelled:
-            headline, tone = "Rip cancelled", "warning"
-        elif out.errors or not report.ok:
-            headline, tone = "Finished with errors", "negative"
-        elif report.ar_in_database and accurate == len(numbered):
-            headline, tone = f"All {len(numbered)} tracks accurately ripped", "positive"
-        elif report.ar_in_database:
-            headline, tone = f"{accurate} of {len(numbered)} tracks accurately ripped", "warning"
-        elif report.ar_in_database is False:
-            headline, tone = "Ripped — disc not in AccurateRip", "info"
-        else:
-            headline, tone = "Ripped — AccurateRip not checked", "info"
-        max_conf = max((t.ar.confidence for t in numbered if t.ar and t.ar.accurate), default=0)
         self._results = {
             "visible": True,
             "headline": headline,
-            "tone": tone,
-            "accurate": accurate,
-            "total": len(numbered),
-            "suspicious": suspicious,
-            "confidence": max_conf,
+            "tone": _TONES[outcome.verdict],
+            "accurate": outcome.accurate,
+            "total": outcome.total,
+            "suspicious": outcome.suspicious,
+            "confidence": outcome.confidence,
             "elapsed": _clock(elapsed),
             "folder": str(out.folder),
             "log": str(out.log),
@@ -1287,7 +1271,7 @@ class Backend(QObject):
         return self._record
 
     @property
-    def ar_state(self) -> tuple[list[ArResponse] | None, bool | None, str | None]:
+    def ar_lookup(self) -> ArLookup:
         return self._ar
 
     def now(self) -> dt.datetime:

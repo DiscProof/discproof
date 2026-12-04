@@ -28,6 +28,14 @@ _Avoid_: rip, read
 The folder a **Rip** writes its files into, named from the **Release** by the naming template.
 _Avoid_: output dir, target
 
+**AccurateRip lookup**:
+What AccurateRip said about a **Disc** before the **Rip**: its checksums, that it does not know the disc, or why it could not be asked.
+_Avoid_: AR state
+
+**Rip outcome**:
+How a finished **Rip** turned out: cancelled, finished with errors, accurate, not all accurate, disc not in AccurateRip, or AccurateRip not checked. Each track has its own AccurateRip status beside it. The log, the tags, the track list, the results card and the notification all take it from one classifier.
+_Avoid_: result (that is the files), verdict (that is one track's checksum match)
+
 **Cancelled rip**:
 A **Rip** the user stopped after its **Album folder** was created; whatever was finished stays there, with a log saying the rip was cancelled.
 
