@@ -58,7 +58,7 @@ class HtoaInfo:
 
 
 @dataclass(frozen=True, slots=True)
-class RipResult:
+class ExtractionResult:
     tracks: tuple[TrackResult, ...]
     mode: Mode
     test_and_copy: bool
@@ -75,7 +75,7 @@ class RipResult:
 
 
 @dataclass(frozen=True, slots=True)
-class RipStarted:
+class ExtractionStarted:
     tracks: tuple[int, ...]
     sectors: int  # drive sectors per pass
     passes: tuple[str, ...]
@@ -132,12 +132,12 @@ class TrackDone:
 
 
 @dataclass(frozen=True, slots=True)
-class RipFinished:
-    result: RipResult
+class ExtractionFinished:
+    result: ExtractionResult
 
 
 Event = (
-    RipStarted
+    ExtractionStarted
     | PassStarted
     | Progress
     | BlockDone
@@ -145,5 +145,5 @@ Event = (
     | SpeedChanged
     | SuspiciousPosition
     | TrackDone
-    | RipFinished
+    | ExtractionFinished
 )

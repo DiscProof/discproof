@@ -20,7 +20,7 @@ from pathlib import Path
 
 from discproof import __version__
 from discproof.drive.device import DiscInfo
-from discproof.engine.events import RipResult, TrackResult
+from discproof.engine.events import ExtractionResult, TrackResult
 from discproof.engine.profile import DriveProfile, ExtractionSettings
 from discproof.metadata.coverart import Cover
 from discproof.metadata.discid import mb_disc_id
@@ -225,7 +225,7 @@ class AlbumWriter:
 
     # ------------------------------------------------------------ finish
 
-    def finish(self, rip: RipResult) -> AlbumOutput:
+    def finish(self, extraction: ExtractionResult) -> AlbumOutput:
         """Wait for the encoders, then ReplayGain, cover.jpg, CUE and log."""
         if self.folder is None or self._pool is None:
             raise RuntimeError("call prepare() before finish()")
@@ -234,7 +234,7 @@ class AlbumWriter:
         errors: list[str] = []
         written = {n: p for n, p in self.files.items() if n not in self.errors and p.exists()}
 
-        if self.settings.replaygain and written and not rip.cancelled:
+        if self.settings.replaygain and written and not extraction.cancelled:
             try:
                 add_replaygain([written[n] for n in sorted(written)])
             except EncodeError as exc:
@@ -250,12 +250,12 @@ class AlbumWriter:
                 if not album_cover.exists():
                     _write_bytes(album_cover, self.cover.cover_jpeg)
 
-        report = self._report(rip, written)
+        report = self._report(extraction, written)
         stem = sanitize(self.release.title or "Album") or "Album"
         if self.release.disc_total > 1:
             stem += f" (Disc {self.release.disc_number})"
         cue_path: Path | None = None
-        if not rip.cancelled and written:
+        if not extraction.cancelled and written:
             cue_path = self.folder / f"{stem}.cue"
             _write_text(cue_path, render_cue(report))
         log_path = self.folder / f"{stem}.log"
@@ -263,10 +263,10 @@ class AlbumWriter:
         errors += [f"track {n}: {e}" for n, e in sorted(self.errors.items())]
         return AlbumOutput(self.folder, written, log_path, cue_path, cover_path, report, errors)
 
-    def _report(self, rip: RipResult, written: dict[int, Path]) -> AlbumReport:
+    def _report(self, extraction: ExtractionResult, written: dict[int, Path]) -> AlbumReport:
         ar = self.verifier.finish()
         toc = self.disc.toc
-        by_number = {t.number: t for t in rip.tracks}
+        by_number = {t.number: t for t in extraction.tracks}
         tracks: list[TrackReport] = []
         numbers = sorted(set(by_number) | set(self.files))
         for n in numbers:
@@ -311,7 +311,7 @@ class AlbumWriter:
             mcn=self.disc.mcn,
             flac_level=self.settings.flac_level,
             replaygain=self.settings.replaygain,
-            cancelled=rip.cancelled,
+            cancelled=extraction.cancelled,
             notes=tuple(self.notes),
         )
 

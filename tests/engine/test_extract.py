@@ -12,9 +12,9 @@ from discproof.drive.toc import Toc
 from discproof.engine.events import (
     BlockDone,
     Event,
+    ExtractionResult,
     Progress,
     Retrying,
-    RipResult,
     SectorStatus,
     SpeedChanged,
     SuspiciousPosition,
@@ -38,7 +38,7 @@ def rip(
     profile: DriveProfile = NO_CACHE,
     settings: ExtractionSettings | None = None,
     toc: Toc | None = None,
-) -> tuple[RipResult, dict[int, bytes], list[Event]]:
+) -> tuple[ExtractionResult, dict[int, bytes], list[Event]]:
     tracks: dict[int, bytes] = {}
     events: list[Event] = []
 
@@ -393,7 +393,7 @@ def test_cancel_stops_the_rip() -> None:
 
     def on_event(e: Event) -> None:
         if isinstance(e, Progress) and e.done >= 100:
-            extractor.cancel()
+            extractor.control.cancel()
 
     extractor = Extractor(drive(audio, toc), NO_CACHE, on_event=on_event)
     result = extractor.run()
