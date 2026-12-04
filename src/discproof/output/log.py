@@ -207,7 +207,9 @@ def _summary(report: AlbumReport) -> list[str]:
                 state = "not present in database"
             lines.append(f"Track {t.number:2d}  {state}")
         lines.append("")
-        if accurate == len(numbered):
+        if not numbered:
+            lines.append("No tracks were ripped")
+        elif accurate == len(numbered):
             lines.append("All tracks accurately ripped")
         else:
             lines.append(

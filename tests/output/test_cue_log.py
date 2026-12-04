@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -61,3 +62,10 @@ def test_gap_level_wording() -> None:
     text = render_log(replace(report, tracks=(report.tracks[0], t2, report.tracks[2])))
     assert "Pre-gap length  0:02.00 (near-silent, peak 0.1 %)" in text
     assert verify_log(text)
+
+
+def test_log_of_a_rip_cancelled_before_any_track() -> None:
+    """Nothing was ripped, so nothing was "accurately ripped"."""
+    log = render_log(replace(clean_report(), tracks=(), cancelled=True))
+    assert "All tracks accurately ripped" not in log
+    assert "No tracks were ripped" in log
