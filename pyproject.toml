@@ -41,6 +41,9 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
     "mypy>=1.11",
+    # the user manual's HTML build (tools/build_manual.py)
+    "markdown-it-py>=4.3.0",
+    "fonttools[woff]>=4.69.1",
 ]
 
 [build-system]
