@@ -39,7 +39,7 @@ from discproof.drive.constants import (
 )
 from discproof.drive.crc import cd_crc16
 from discproof.drive.device import SectorRead
-from discproof.drive.msf import int_to_bcd, lba_to_msf
+from discproof.drive.msf import frames_to_msf, int_to_bcd, lba_to_msf
 from discproof.drive.sense import IllegalRequestError, MediumError, Sense
 from discproof.drive.toc import Toc, Track
 
@@ -327,8 +327,7 @@ class VirtualDrive:
     def q_record(self, lba: int) -> bytes:
         """Formatted Q (ADR 1) for a nominal LBA, honouring ``pregaps`` as INDEX 00."""
         track, index, rel = self._position(lba)
-        rm, rest = divmod(abs(rel), 75 * 60)
-        rs, rf = divmod(rest, 75)
+        rm, rs, rf = frames_to_msf(abs(rel))
         am, as_, af = lba_to_msf(max(lba, -150))
         ctrl = track.control if track else 0
         body = bytes(

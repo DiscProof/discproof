@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from discproof.drive.constants import FRAMES_PER_SECOND, SUBQ_SIZE
+from discproof.drive.constants import SUBQ_SIZE
 from discproof.drive.crc import cd_crc16
-from discproof.drive.msf import bcd_to_int, msf_to_lba
+from discproof.drive.msf import bcd_to_int, msf_to_frames, msf_to_lba
 
 LEADOUT_TRACK = 0xAA
 
@@ -56,7 +56,7 @@ def parse_q(q: bytes) -> QPosition | QOther | None:
         if adr == 1:
             track = q[1] if q[1] == LEADOUT_TRACK else bcd_to_int(q[1])
             index = bcd_to_int(q[2])
-            rel = (bcd_to_int(q[3]) * 60 + bcd_to_int(q[4])) * FRAMES_PER_SECOND + bcd_to_int(q[5])
+            rel = msf_to_frames(bcd_to_int(q[3]), bcd_to_int(q[4]), bcd_to_int(q[5]))
             abs_lba = msf_to_lba(bcd_to_int(q[7]), bcd_to_int(q[8]), bcd_to_int(q[9]))
             return QPosition(control, track, index, rel, abs_lba, crc_ok)
         if adr == 2:
