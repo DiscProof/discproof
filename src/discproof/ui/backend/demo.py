@@ -7,7 +7,9 @@ weak sectors on track 3 (recovered after re-reads) and one bad sector on track 5
 
 from __future__ import annotations
 
+import atexit
 import io
+import shutil
 import tempfile
 import time
 from dataclasses import dataclass
@@ -195,6 +197,9 @@ def demo_backend_kwargs(*, speed: float = 12.0) -> dict[str, Any]:
     """Keyword arguments for :class:`Backend` that wire in the demo drive."""
     audio, toc = _disc()
     root = Path(tempfile.mkdtemp(prefix="discproof-demo-"))
+    # The demo's library is throwaway: every UI test makes one, so remove it on exit
+    # (left behind, they filled /tmp's quota at ~17 MB each).
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
     settings_file = root / "settings.toml"
     library = (root / "Music").as_posix()
     settings_file.write_text(
