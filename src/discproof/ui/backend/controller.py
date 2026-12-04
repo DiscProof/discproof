@@ -27,7 +27,7 @@ from discproof.config.drives import DriveRecord, DriveStore, OffsetSource
 from discproof.config.settings import load_settings, save_settings
 from discproof.drive.device import DiscInfo, Drive
 from discproof.drive.enumerate import DriveInfo, list_drives
-from discproof.drive.msf import frames_to_timestamp
+from discproof.drive.msf import frames_to_length, frames_to_timestamp
 from discproof.drive.sense import DriveError, MediumNotPresentError, NotReadyError
 from discproof.engine.control import RipControl
 from discproof.engine.events import (
@@ -107,11 +107,6 @@ DriveFactory = Callable[[str], DriveSession]
 
 def _open_drive(path: str) -> DriveSession:
     return Drive.open(path)
-
-
-def _length(sectors: int) -> str:
-    m, rest = divmod(sectors, 75 * 60)
-    return f"{m}:{rest // 75:02d}"
 
 
 def _clock(seconds: float) -> str:
@@ -586,7 +581,7 @@ class Backend(QObject):
                     if meta
                     else ("Data track" if t.is_data else f"Track {t.number:02d}"),
                     artist=meta.artist if meta else "",
-                    length=_length(toc.length(t.number)),
+                    length=frames_to_length(toc.length(t.number)),
                     selected=t.is_audio,
                     status="pending" if t.is_audio else "skipped",
                     data_track=t.is_data,

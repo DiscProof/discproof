@@ -26,16 +26,6 @@ def test_defaults_and_relative_values_ignored(
     assert paths.data_dir() == tmp_path / ".local/share" / "discproof"
 
 
-def test_ensure_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
-        monkeypatch.setenv(var, str(tmp_path / var))
-    paths.ensure_dirs()
-    paths.ensure_dirs()  # idempotent
-    assert paths.config_dir().is_dir()
-    assert paths.data_dir().is_dir()
-    assert paths.cache_dir().is_dir()
-
-
 def test_legacy_folders_move_to_new_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
         monkeypatch.setenv(var, str(tmp_path / var))

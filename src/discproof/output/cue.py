@@ -9,18 +9,13 @@ from __future__ import annotations
 import itertools
 
 from discproof import APP_NAME
+from discproof.drive.msf import frames_to_cue
 from discproof.output.report import AlbumReport, TrackReport
 
 
 def _q(text: str) -> str:
     """CUE strings have no escapes: double quotes become single quotes."""
     return '"' + text.replace('"', "'").replace("\r", " ").replace("\n", " ") + '"'
-
-
-def _msf(sectors: int) -> str:
-    m, rest = divmod(sectors, 60 * 75)
-    s, f = divmod(rest, 75)
-    return f"{m:02d}:{s:02d}:{f:02d}"
 
 
 def _track_header(lines: list[str], report: AlbumReport, t: TrackReport) -> None:
@@ -67,15 +62,17 @@ def render_cue(report: AlbumReport) -> str:
     else:
         lines.append(f"FILE {_q(first.filename)} WAVE")
         _track_header(lines, report, first)
-        if first.number == report.toc.audio_tracks[0].number and first.start > 0:
-            lines.append(f"    PREGAP {_msf(first.start)}")  # not ripped: silence on burn
+        if first.number == 1 and report.toc.htoa_sectors:
+            lines.append(
+                f"    PREGAP {frames_to_cue(report.toc.htoa_sectors)}"
+            )  # not ripped: silence on burn
         lines.append("    INDEX 01 00:00:00")
 
     for prev, t in itertools.pairwise(tracks):
         contiguous = t.number == prev.number + 1
         _track_header(lines, report, t)
         if contiguous and t.pregap:
-            lines.append(f"    INDEX 00 {_msf(prev.sectors - t.pregap)}")
+            lines.append(f"    INDEX 00 {frames_to_cue(prev.sectors - t.pregap)}")
         lines.append(f"FILE {_q(t.filename)} WAVE")
         lines.append("    INDEX 01 00:00:00")
     return "\n".join(lines) + "\n"

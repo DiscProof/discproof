@@ -23,6 +23,7 @@ import numpy.typing as npt
 
 from discproof.drive.constants import FRAMES_PER_SECOND, MSF_OFFSET, SAMPLES_PER_SECTOR
 from discproof.drive.toc import Toc
+from discproof.engine.pcm import as_samples
 
 U32Array = npt.NDArray[np.uint32]
 U64Array = npt.NDArray[np.uint64]
@@ -99,7 +100,7 @@ def _bounds(samples: int, *, first: bool, last: bool) -> tuple[int, int]:
 
 def ar_checksums(pcm: bytes | U32Array, *, first: bool = False, last: bool = False) -> ArChecksums:
     """v1 and v2 for one track's PCM."""
-    x = np.frombuffer(pcm, dtype="<u4") if isinstance(pcm, bytes | bytearray) else pcm
+    x = as_samples(pcm) if isinstance(pcm, bytes | bytearray) else pcm
     lo, hi = _bounds(len(x), first=first, last=last)
     v1 = v2 = 0
     for start in range(lo, hi + 1, _CHUNK):
@@ -235,16 +236,6 @@ def parse_ar_bin(data: bytes) -> list[ArResponse]:
     return out
 
 
-def build_ar_bin(responses: list[ArResponse]) -> bytes:
-    """Inverse of :func:`parse_ar_bin` (tests and fixtures)."""
-    out = bytearray()
-    for r in responses:
-        out += struct.pack("<BIII", r.track_count, r.id1, r.id2, r.cddb)
-        for e in r.tracks:
-            out += struct.pack("<BII", e.confidence, e.crc, e.crc450)
-    return bytes(out)
-
-
 # ---------------------------------------------------------------- matching
 
 
@@ -271,13 +262,6 @@ class TrackVerdict:
             n for n, c in (("v1", self.v1_confidence), ("v2", self.v2_confidence)) if c is not None
         ]
         return "+".join(v)
-
-    def describe(self) -> str:
-        if self.accurate:
-            return f"Accurately ripped (confidence {self.confidence}) [{self.versions}]"
-        if self.max_confidence:
-            return f"Not accurate (database confidence {self.max_confidence})"
-        return "Not present in database"
 
 
 def match_tracks(

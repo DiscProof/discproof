@@ -26,6 +26,7 @@ import numpy.typing as npt
 from discproof.drive.constants import BYTES_PER_SAMPLE, SAMPLES_PER_SECTOR, SECTOR_SIZE
 from discproof.drive.sense import IllegalRequestError, MediumError, TransportError
 from discproof.drive.toc import Toc
+from discproof.engine.pcm import as_samples
 from discproof.engine.profile import CacheDefeat, DriveProfile
 from discproof.engine.source import AudioSource
 
@@ -186,7 +187,7 @@ class Reader:
                 continue
             self.reads += 1
             s = at * SAMPLES_PER_SECTOR
-            samples[s : s + n * SAMPLES_PER_SECTOR] = np.frombuffer(r.audio, dtype="<u4")
+            samples[s : s + n * SAMPLES_PER_SECTOR] = as_samples(r.audio)
             if c2 is not None and r.c2 is not None:
                 bits = np.unpackbits(np.frombuffer(r.c2, dtype=np.uint8)).astype(np.bool_)
                 c2[at * SECTOR_SIZE : (at + n) * SECTOR_SIZE] = bits
@@ -357,6 +358,6 @@ def _known_samples(known: KnownLookup, lba: int, count: int) -> tuple[U32Array, 
         data = known(lba + i)
         if data is not None:
             s = i * SAMPLES_PER_SECTOR
-            values[s : s + SAMPLES_PER_SECTOR] = np.frombuffer(data, dtype="<u4")
+            values[s : s + SAMPLES_PER_SECTOR] = as_samples(data)
             mask[s : s + SAMPLES_PER_SECTOR] = True
     return (values, mask) if mask.any() else None

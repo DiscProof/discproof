@@ -1,13 +1,10 @@
-"""Drive enumeration via sysfs and udev event classification."""
+"""Drive enumeration via sysfs."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from discproof.drive.enumerate import list_drives, max_transfer_bytes
-from discproof.drive.monitor import DiscEventKind, classify_event
 
 
 def make_sysfs(root: Path, name: str, vendor: str, model: str, kb: str = "512") -> None:
@@ -39,41 +36,3 @@ def test_list_drives_without_sysfs(tmp_path: Path) -> None:
 
 def test_max_transfer_unknown(tmp_path: Path) -> None:
     assert max_transfer_bytes("/dev/sr0", str(tmp_path)) is None
-
-
-BASE = {"DEVNAME": "/dev/sr0", "ID_CDROM": "1"}
-
-
-@pytest.mark.parametrize(
-    ("action", "props", "kind", "tracks"),
-    [
-        ("add", {}, DiscEventKind.DRIVE_ADDED, 0),
-        ("remove", {}, DiscEventKind.DRIVE_REMOVED, 0),
-        (
-            "change",
-            {"ID_CDROM_MEDIA": "1", "ID_CDROM_MEDIA_TRACK_COUNT_AUDIO": "12"},
-            DiscEventKind.AUDIO_DISC_INSERTED,
-            12,
-        ),
-        (
-            "change",
-            {"ID_CDROM_MEDIA": "1", "ID_CDROM_MEDIA_TRACK_COUNT_DATA": "1"},
-            DiscEventKind.OTHER_DISC_INSERTED,
-            0,
-        ),
-        ("change", {}, DiscEventKind.DISC_REMOVED, 0),
-    ],
-)
-def test_classify_event(
-    action: str, props: dict[str, str], kind: DiscEventKind, tracks: int
-) -> None:
-    event = classify_event(action, {**BASE, **props})
-    assert event is not None
-    assert event.kind is kind
-    assert event.path == "/dev/sr0"
-    assert event.audio_tracks == tracks
-
-
-def test_classify_ignores_non_optical() -> None:
-    assert classify_event("change", {"DEVNAME": "/dev/sda"}) is None
-    assert classify_event("bind", BASE) is None

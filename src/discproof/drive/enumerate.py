@@ -23,10 +23,6 @@ class DriveInfo:
     def name(self) -> str:
         return f"{self.vendor} {self.model}".strip() or self.kernel_name
 
-    @property
-    def accessible(self) -> bool:
-        return self.readable
-
 
 def _read(path: Path) -> str:
     try:

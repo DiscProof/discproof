@@ -66,11 +66,11 @@ def _settings(report: AlbumReport) -> list[str]:
         mode += " (fast: C2-guided)"
     rounds = s.quality.value
     htoa_track = next((t for t in report.tracks if t.number == 0), None)
-    first = report.toc.audio_tracks[0]
+    hidden = report.toc.htoa_sectors
     if htoa_track is not None:
         htoa = f"Ripped as track 00 ({frames_to_timestamp(htoa_track.sectors)})"
-    elif first.number == 1 and first.start > 0:
-        htoa = f"Present ({frames_to_timestamp(first.start)}), not ripped"
+    elif hidden:
+        htoa = f"Present ({frames_to_timestamp(hidden)}), not ripped"
     else:
         htoa = "None"
     rg = "Album and track" if report.replaygain else "No"

@@ -7,8 +7,9 @@ from pathlib import Path
 
 import httpx
 import pytest
+from arbin import build_ar_bin
 
-from discproof.verify.accuraterip import ArDiscId, ArEntry, ArResponse, build_ar_bin
+from discproof.verify.accuraterip import ArDiscId, ArEntry, ArResponse
 from discproof.verify.online import AccurateRipClient, OnlineError, drive_offset_list
 
 FIXTURE = Path(__file__).parent / "fixtures" / "driveoffsets.htm"

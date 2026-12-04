@@ -23,6 +23,7 @@ import numpy.typing as npt
 from discproof.drive.constants import C2_SIZE, SAMPLES_PER_SECTOR, SECTOR_SIZE
 from discproof.drive.sense import DriveError, IllegalRequestError
 from discproof.drive.toc import Toc
+from discproof.engine.pcm import as_samples
 from discproof.engine.profile import CacheDefeat, DriveProfile
 from discproof.engine.reader import seek_away_lba
 from discproof.engine.source import AudioSource
@@ -248,8 +249,8 @@ class FeatureDetector:
                     verdicts.append(True)
                     continue
                 shift = _relative_shift(
-                    np.frombuffer(ref[0], "<u4"),
-                    np.frombuffer(other[0], "<u4"),
+                    as_samples(ref[0]),
+                    as_samples(other[0]),
                     s * SAMPLES_PER_SECTOR,
                     max_shift,
                 )

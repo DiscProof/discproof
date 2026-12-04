@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from arbin import build_ar_bin
 
 from discproof.drive.constants import CTRL_DATA
 from discproof.drive.toc import Toc, Track
@@ -20,7 +21,6 @@ from discproof.verify.accuraterip import (
     ArResponse,
     ar_checksums,
     ar_disc_id,
-    build_ar_bin,
     cddb_disc_id,
     match_tracks,
     parse_ar_bin,
@@ -190,12 +190,12 @@ def test_match_reports_v1_v2_and_confidence() -> None:
     got = match_tracks(sums, responses)
     assert got[1].v1_confidence == 12 and got[1].v2_confidence == 7
     assert got[2].v1_confidence == 20 and got[2].max_confidence == 20
-    assert got[1].describe() == "Accurately ripped (confidence 12) [v1+v2]"
+    assert got[1].accurate and got[1].confidence == 12 and got[1].versions == "v1+v2"
 
 
 def test_mismatch_and_absent() -> None:
     responses = [response([0x284FC705, 0x9CC1F32E], 12)]
     got = match_tracks({1: ArChecksums(0xDEADBEEF, 0x89ABCDEF)}, responses)
-    assert not got[1].accurate
-    assert got[1].describe() == "Not accurate (database confidence 12)"
-    assert match_tracks({1: ArChecksums(1, 2)}, [])[1].describe() == "Not present in database"
+    assert not got[1].accurate and got[1].max_confidence == 12
+    absent = match_tracks({1: ArChecksums(1, 2)}, [])[1]
+    assert not absent.accurate and absent.max_confidence == 0

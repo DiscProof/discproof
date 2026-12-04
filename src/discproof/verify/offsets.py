@@ -201,9 +201,3 @@ def offset_candidates(matches: list[OffsetMatch], *, min_tracks: int = 2) -> lis
     if most < min_tracks:
         return []
     return sorted(m.offset for m in matches if len(m.tracks) == most)
-
-
-def detected_drive_offset(matches: list[OffsetMatch], *, min_tracks: int = 2) -> int | None:
-    """The drive offset if this disc alone determines it unambiguously."""
-    found = offset_candidates(matches, min_tracks=min_tracks)
-    return found[0] if len(found) == 1 else None

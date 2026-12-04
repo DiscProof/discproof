@@ -10,6 +10,7 @@ import numpy as np
 from discproof.drive.constants import SAMPLES_PER_SECTOR
 from discproof.drive.toc import Toc
 from discproof.engine.extract import Extractor
+from discproof.engine.pcm import as_samples
 from discproof.engine.profile import DriveProfile, ExtractionSettings, Mode
 from discproof.engine.source import AudioSource
 from discproof.verify.accuraterip import (
@@ -39,33 +40,6 @@ class ArReport:
     #: from this disc by that many samples (the rip itself is still fine if it matched
     #: at offset 0).
     pressings: tuple[OffsetMatch, ...] = ()
-
-    @property
-    def accurate(self) -> bool:
-        return (
-            self.in_database and bool(self.tracks) and all(v.accurate for v in self.tracks.values())
-        )
-
-    def summary(self) -> str:
-        if not self.in_database:
-            return "Disc not present in the AccurateRip database"
-        ok = sum(v.accurate for v in self.tracks.values())
-        total = len(self.tracks)
-        if ok == total:
-            return f"All {total} tracks accurately ripped"
-        line = f"{ok} of {total} tracks accurately ripped"
-        others = [p for p in self.pressings if p.offset != 0]
-        if others:
-            best = others[0]
-            line += (
-                f"; {len(best.tracks)} track(s) match a pressing with offset "
-                f"{best.offset:+d} samples"
-            )
-        return line
-
-
-def _u32(pcm: bytes) -> U32Array:
-    return np.frombuffer(pcm, dtype="<u4")
 
 
 class IncrementalVerifier:
@@ -103,7 +77,7 @@ class IncrementalVerifier:
         verdict = match_tracks({number: sums}, self.responses or [], self.first)[number]
         self.verdicts[number] = verdict
         if self.search:
-            samples = _u32(pcm)
+            samples = as_samples(pcm)
             before = self._silence()
             if self._held is not None:
                 held_n, held_samples, held_before = self._held
@@ -146,24 +120,6 @@ class IncrementalVerifier:
         return ArReport(self.disc, True, dict(self.verdicts), tuple(pressings))
 
 
-def verify_rip(
-    toc: Toc,
-    tracks: dict[int, bytes],
-    responses: list[ArResponse] | None,
-    *,
-    search_pressings: bool = True,
-    max_offset: int = MAX_OFFSET,
-) -> ArReport:
-    """Verify ripped tracks (offset-corrected PCM keyed by track number; track 0 /
-    HTOA is ignored) against the database responses (None: disc not in database)."""
-    v = IncrementalVerifier(
-        toc, responses, search_pressings=search_pressings, max_offset=max_offset
-    )
-    for n in sorted(tracks):
-        v.add(n, tracks[n])
-    return v.finish()
-
-
 def offset_test_tracks(toc: Toc, count: int = 3) -> list[int]:
     """Tracks to use for offset detection: the shortest ones away from the disc edges
     (the first/last tracks have skipped regions and need lead-in/out audio)."""
@@ -194,7 +150,7 @@ def detect_offset_from_disc(
         start, end = toc.track(n).start, toc.end(n)
         a, b = max(lo, start - margin), min(hi, end + margin)
         data, _ = extractor.read_range(a, b - a)
-        stream = _u32(data)
+        stream = as_samples(data)
         s0 = (start - a) * SAMPLES_PER_SECTOR
         s1 = (end - a) * SAMPLES_PER_SECTOR
         audios.append(

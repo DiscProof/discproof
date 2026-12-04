@@ -8,6 +8,9 @@ from discproof.drive import sense as s
 from discproof.drive.crc import cd_crc16, crc16_ccitt
 from discproof.drive.msf import (
     bcd_to_int,
+    frames_to_cue,
+    frames_to_length,
+    frames_to_msf,
     frames_to_timestamp,
     int_to_bcd,
     lba_to_msf,
@@ -41,6 +44,13 @@ class TestMsf:
     )
     def test_timestamp(self, frames: int, text: str) -> None:
         assert frames_to_timestamp(frames) == text
+
+    def test_cue_and_length(self) -> None:
+        assert frames_to_msf(4574) == (1, 0, 74)
+        assert frames_to_cue(4574) == "01:00:74"
+        assert frames_to_length(4574) == "1:00"  # whole seconds, frames dropped
+        with pytest.raises(ValueError):
+            frames_to_msf(-1)
 
     def test_bcd(self) -> None:
         assert bcd_to_int(0x59) == 59

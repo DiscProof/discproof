@@ -185,16 +185,15 @@ def _probe_gaps(
 
     notes: list[str] = []
     first = toc.track(audio[0])
-    htoa = results.get(first.number)
+    htoa = results.get(1)
     if (
-        first.number == 1
-        and first.start > 0
+        toc.htoa_sectors
         and htoa is not None
         and htoa.quiet is False
         and not job.extraction.rip_htoa
     ):
         notes.append(
-            f"The hidden track before track 1 ({frames_to_timestamp(first.start)}) "
+            f"The hidden track before track 1 ({frames_to_timestamp(toc.htoa_sectors)}) "
             'contains audio and was not ripped; choose "Rip as track 00" in Settings '
             "to keep it"
         )
