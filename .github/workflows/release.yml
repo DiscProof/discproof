@@ -1,0 +1,101 @@
+# Build the RPM, the Debian package and the Flatpak bundle. Pushing a tag such as
+# v0.1.0 also publishes them as a GitHub release; running the workflow by hand
+# (Actions -> Packages -> Run workflow) only builds them, as downloadable artifacts.
+name: Packages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches the version in pyproject.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but pyproject.toml says $version"
+            exit 1
+          fi
+
+  rpm:
+    needs: version
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:44
+    steps:
+      - run: dnf install -y git rpm-build pyproject-rpm-macros python3-devel dnf-plugins-core
+      - uses: actions/checkout@v4
+      - name: Build (installing build dependencies as the build asks for them)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          for attempt in 1 2 3; do
+            status=0; scripts/build-rpm.sh || status=$?
+            [ "$status" -eq 11 ] || break
+            dnf builddep -y dist/rpm/SRPMS/*.buildreqs.nosrc.rpm
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: dist/rpm/RPMS/noarch/*.rpm
+
+  deb:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/build-deb.sh    # podman is preinstalled on the runner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/deb/*.deb
+
+  flatpak:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle name
+        id: name
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          echo "bundle=discproof-$version.flatpak" >> "$GITHUB_OUTPUT"
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: packaging/flatpak/io.github.discproof.DiscProof.yml
+          bundle: ${{ steps.name.outputs.bundle }}
+          upload-artifact: false
+          cache-key: flatpak-${{ hashFiles('packaging/flatpak/*') }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: ${{ steps.name.outputs.bundle }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [rpm, deb, flatpak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* \
+            --repo "$GITHUB_REPOSITORY" --title "DiscProof ${GITHUB_REF_NAME#v}" --generate-notes \
+            $([[ "$GITHUB_REF_NAME" == *dev* || "$GITHUB_REF_NAME" == *rc* ]] && echo --prerelease)

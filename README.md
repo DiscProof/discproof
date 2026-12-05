@@ -16,17 +16,48 @@ first start the app moves `~/.config`, `~/.local/share` and `~/.cache/perfect-au
 
 ## Install
 
-### Fedora RPM
+Download a package from the [latest release](https://github.com/DiscProof/discproof/releases/latest).
+
+### Fedora: RPM
 
 ```bash
-sudo dnf install rpm-build pyproject-rpm-macros python3-devel
-scripts/build-rpm.sh
-sudo dnf install dist/rpm/RPMS/noarch/discproof-*.noarch.rpm
+sudo dnf install ./discproof-*.noarch.rpm
 ```
 
-The first builds usually stop with "Missing build dependencies": the dependencies are worked out from `pyproject.toml` during the build, first the build tools, then (because the build runs the tests) the app's own dependencies. Each time, run the `sudo dnf builddep …` command it prints, then `scripts/build-rpm.sh` again; expect this twice on a fresh system.
+### Debian 13 and Ubuntu 25.04 or later: .deb
 
-This installs the app system-wide, with its menu entry, icon and the Plasma "audio CD inserted" action. Runtime dependencies are pulled in automatically: Fedora's PySide6, NumPy, Pillow, mutagen, httpx, pyudev, `flac`.
+```bash
+sudo apt install ./discproof_*_all.deb
+```
+
+The package uses the distribution's PySide6, which Debian has from 13 (trixie) and Ubuntu from 25.04. On Ubuntu 24.04, use the Flatpak.
+
+### Any distribution: Flatpak
+
+```bash
+flatpak install --user discproof-*.flatpak
+flatpak run io.github.discproof.DiscProof
+```
+
+The bundle fetches the KDE runtime from Flathub on install. It has access to all devices (Flatpak has no narrower permission for optical drives), the network and your home folder. One thing is missing compared with the RPM and .deb: Plasma's "audio CD inserted" action, which a Flatpak can't install.
+
+All three install the app with its menu entry and icon. To read the drive you must be allowed to open `/dev/sr0`: desktop sessions grant this to the logged-in user, otherwise add yourself to the `cdrom` group (`optical` on some distributions).
+
+### Building the packages
+
+Each script builds from the current git commit (the Flatpak from the working tree) into `dist/`:
+
+| Package | Command | Needs |
+|---|---|---|
+| RPM | `scripts/build-rpm.sh` | `rpm-build pyproject-rpm-macros python3-devel` |
+| .deb | `scripts/build-deb.sh` | `podman`: builds and tests in Debian 13 containers |
+| Flatpak | `scripts/build-flatpak.sh [--install]` | `flatpak`: installs the KDE SDK and builder per user |
+
+The first RPM builds usually stop with "Missing build dependencies": the dependencies are worked out from `pyproject.toml` during the build, first the build tools, then (because the build runs the tests) the app's own dependencies. Each time, run the `sudo dnf builddep …` command it prints, then `scripts/build-rpm.sh` again; expect this twice on a fresh system.
+
+After changing Python dependencies, regenerate the Flatpak's pinned wheels with `python3 packaging/flatpak/gen_python_deps.py`.
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`): set the version in `pyproject.toml`, then push a matching tag, such as `v0.1.0`, and the workflow attaches all three packages to a new GitHub release.
 
 ### Per user, with pipx or uv
 

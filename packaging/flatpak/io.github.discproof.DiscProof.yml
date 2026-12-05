@@ -1,0 +1,51 @@
+# Flatpak manifest. Build with scripts/build-flatpak.sh, which installs the
+# runtimes on first use and writes dist/flatpak/discproof-<version>.flatpak.
+# After changing Python dependencies in pyproject.toml, regenerate the pinned
+# wheels:  python3 packaging/flatpak/gen_python_deps.py
+app-id: io.github.discproof.DiscProof
+runtime: org.kde.Platform
+runtime-version: "6.11"
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: "6.11"
+command: discproof
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The drive: DiscProof sends SCSI commands (SG_IO) to /dev/sr*, and Flatpak
+  # has no narrower permission for optical drives than "all devices".
+  - --device=all
+  - --share=network                 # MusicBrainz, AccurateRip, cover art, Discogs
+  # The music library, which may be any folder under home (or a NAS mount there).
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Notifications   # "rip finished" notifications
+modules:
+  # flac, metaflac (encoding, ReplayGain) and gdbus come with the KDE runtime.
+  - python3-deps.json
+
+  - name: discproof
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --no-build-isolation --no-index --prefix=${FLATPAK_DEST} .
+      - install -Dm644 src/discproof/ui/desktop/${FLATPAK_ID}.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 src/discproof/ui/desktop/${FLATPAK_ID}.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - install -Dm644 src/discproof/ui/icons/${FLATPAK_ID}.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      # Not installed: the Plasma "audio CD inserted" action. Flatpak can't export it.
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .venv
+          - .git
+          - .claude
+          - dist
+          - build
+          - build-dir
+          - .flatpak-builder
+          - .mypy_cache
+          - .pytest_cache
+          - .ruff_cache

@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: DiscProof
+Source: https://github.com/DiscProof/discproof
+
+Files: *
+Copyright: The DiscProof authors
+License: GPL-3.0-or-later
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+
+Files: src/discproof/ui/assets/fonts/*
+Copyright: The Inter Project Authors; The JetBrains Mono Project Authors
+License: OFL-1.1
+ See src/discproof/ui/assets/fonts/*-OFL.txt, installed with the package.
+
+Files: src/discproof/ui/assets/icons/*
+Copyright: Lucide Contributors; Cole Bemis (Feather)
+License: ISC
+ See src/discproof/ui/assets/icons/LICENSE-lucide.txt, installed with the package.
