@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+export PYBUILD_NAME=discproof
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+# Core tests only: hardware tests need a drive, UI tests a display.
+override_dh_auto_test:
+	PYBUILD_SYSTEM=custom \
+	PYBUILD_TEST_ARGS="cd {dir} && PYTHONPATH={build_dir} {interpreter} -m pytest -m 'not hardware and not ui' tests" \
+	dh_auto_test
+
+override_dh_auto_install:
+	dh_auto_install
+	desk=src/discproof/ui/desktop; dest=debian/discproof/usr/share; \
+	install -Dpm 0644 $$desk/io.github.discproof.DiscProof.desktop $$dest/applications/io.github.discproof.DiscProof.desktop; \
+	install -Dpm 0644 $$desk/discproof-rip-audio-cd.desktop $$dest/solid/actions/discproof-rip-audio-cd.desktop; \
+	install -Dpm 0644 $$desk/io.github.discproof.DiscProof.metainfo.xml $$dest/metainfo/io.github.discproof.DiscProof.metainfo.xml; \
+	install -Dpm 0644 src/discproof/ui/icons/io.github.discproof.DiscProof.svg $$dest/icons/hicolor/scalable/apps/io.github.discproof.DiscProof.svg
+	desktop-file-validate debian/discproof/usr/share/applications/*.desktop

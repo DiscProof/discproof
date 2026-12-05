@@ -7,6 +7,10 @@
 The app was called Perfect Audio Copy: a folder still under the old name
 (``perfect-audio-copy``) is moved to the new name by :func:`migrate_legacy_dirs`,
 which the commands call at startup, unless the new folder already exists.
+
+In a Flatpak these are the same folders as in a native install, not the sandbox's
+own (``~/.var/app/<id>/...``): the app has access to the home folder, so the RPM,
+.deb and Flatpak share one set of settings, drive profiles and cached metadata.
 """
 
 from __future__ import annotations
@@ -30,6 +34,10 @@ _BASES = (
 
 
 def _base(var: str, fallback: str) -> Path:
+    if os.environ.get("FLATPAK_ID"):
+        # Flatpak points XDG_* into the sandbox and passes the host's own values,
+        # when set, as HOST_XDG_*.
+        var = "HOST_" + var
     value = os.environ.get(var, "")
     # The spec says relative paths are invalid and must be ignored.
     return Path(value) if value and os.path.isabs(value) else Path.home() / fallback

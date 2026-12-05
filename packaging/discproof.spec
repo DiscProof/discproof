@@ -2,7 +2,7 @@
 # current git commit) or by hand with a matching Source0 tarball.
 
 Name:           discproof
-Version:        0.1.0~dev0
+Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Secure, verified audio CD ripping to FLAC
 
@@ -82,5 +82,7 @@ appstreamcli validate --no-net --pedantic --explain \
 %{_datadir}/icons/hicolor/scalable/apps/io.github.discproof.DiscProof.svg
 
 %changelog
+* Fri Dec 04 2026 DiscProof authors - 0.1.0-1
+- First release
 * Sun Nov 22 2026 DiscProof authors - 0.1.0~dev0-1
 - First package

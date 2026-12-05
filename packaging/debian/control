@@ -1,0 +1,51 @@
+Source: discproof
+Section: sound
+Priority: optional
+Maintainer: The DiscProof authors <noreply@github.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-hatchling (>= 1.27),
+# for the tests run during the build
+               flac,
+               python3-pytest,
+               python3-numpy,
+               python3-mutagen,
+               python3-httpx,
+               python3-pyudev,
+               python3-pil,
+               desktop-file-utils,
+Standards-Version: 4.7.0
+Homepage: https://github.com/DiscProof/discproof
+Rules-Requires-Root: no
+
+Package: discproof
+Architecture: all
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtwidgets,
+         python3-pyside6.qtsvg,
+         qt6-svg-plugins,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtquickcontrols2,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-dialogs,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript,
+         flac,
+         libglib2.0-bin,
+Recommends: libnotify-bin
+Description: secure, verified audio CD ripping to FLAC
+ DiscProof makes bit-exact copies of audio CDs. It reads every sector until
+ two reads agree, re-reads damaged sectors, corrects the drive's read offset
+ and verifies every track against the AccurateRip database. It looks up album
+ details and cover art on MusicBrainz, the Cover Art Archive and Discogs, and
+ writes tagged FLAC files with a CUE sheet and a checksummed rip log, in
+ Plex-friendly folders.
