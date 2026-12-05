@@ -1,11 +1,18 @@
 # Build the RPM, the Debian package and the Flatpak bundle. Pushing a tag such as
-# v0.1.0 also publishes them as a GitHub release; running the workflow by hand
-# (Actions -> Packages -> Run workflow) only builds them, as downloadable artifacts.
+# v0.1.0 also publishes them as a GitHub release. Pull requests that touch the
+# packaging, and running the workflow by hand (Actions -> Packages -> Run workflow),
+# only build them, as downloadable artifacts.
 name: Packages
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "scripts/build-*.sh"
+      - ".github/workflows/release.yml"
+      - "pyproject.toml"
   workflow_dispatch:
 
 permissions:
