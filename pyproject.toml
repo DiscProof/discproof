@@ -1,6 +1,6 @@
 [project]
 name = "discproof"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Secure, verified audio CD ripping to FLAC for the Linux desktop"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -11,7 +11,7 @@ license-files = [
     "src/discproof/ui/assets/icons/LICENSE-lucide.txt",  # bundled Lucide icons
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: X11 Applications :: Qt",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",

@@ -76,9 +76,19 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-11-22" type="development">
+    <release version="0.1.0" date="2026-12-04">
+      <url type="details">https://github.com/DiscProof/discproof/releases/tag/v0.1.0</url>
       <description>
-        <p>First version: secure ripping, AccurateRip verification, metadata, FLAC output and the desktop app.</p>
+        <p>The first release of DiscProof.</p>
+        <ul>
+          <li>Secure, Paranoid and Burst rip modes: sectors are read until two reads agree, and damaged sectors are re-read</li>
+          <li>Drive setup measures the read offset, the audio cache and whether C2 error pointers can be trusted</li>
+          <li>Every track is checked against AccurateRip (v1 and v2), including other pressings of the same album</li>
+          <li>Album details and cover art from MusicBrainz, the Cover Art Archive and Discogs, with a choice between releases</li>
+          <li>Tagged FLAC files with embedded cover art and ReplayGain, a CUE sheet and a checksummed rip log, in Plex-friendly folders</li>
+          <li>A user guide, opened from the app with F1</li>
+          <li>Packages for Fedora (RPM), Debian 13 and Ubuntu 25.04 or later (.deb), and a Flatpak for other distributions</li>
+        </ul>
       </description>
     </release>
   </releases>

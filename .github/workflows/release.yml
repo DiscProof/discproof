@@ -31,6 +31,10 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME but pyproject.toml says $version"
             exit 1
           fi
+      - name: The metainfo has release notes for this version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          python3 packaging/release_notes.py "$version"
 
   rpm:
     needs: version
@@ -98,6 +102,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -106,6 +111,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The notes come from the AppStream metainfo, as in software centres.
+          python3 packaging/release_notes.py "${GITHUB_REF_NAME#v}" > notes.md
           gh release create "$GITHUB_REF_NAME" packages/* \
-            --repo "$GITHUB_REPOSITORY" --title "DiscProof ${GITHUB_REF_NAME#v}" --generate-notes \
+            --repo "$GITHUB_REPOSITORY" --title "DiscProof ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             $([[ "$GITHUB_REF_NAME" == *dev* || "$GITHUB_REF_NAME" == *rc* ]] && echo --prerelease)

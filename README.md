@@ -5,7 +5,7 @@
 Secure, verified audio CD ripping to FLAC for the Linux desktop (Fedora KDE Plasma first).
 It is inspired by Exact Audio Copy: it re-reads and compares sectors, corrects the drive's read offset, verifies rips against AccurateRip, looks up metadata on MusicBrainz and Discogs, and writes Plex-ready album folders.
 
-> **Status:** pre-alpha (0.1.0.dev0). All planned v1 features are in place. See [docs/PLAN.md](docs/PLAN.md) for the roadmap and [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md) for the full spec.
+> **Status:** 0.1.0, the first release. All planned v1 features are in place. See [docs/PLAN.md](docs/PLAN.md) for the roadmap and [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md) for the full spec.
 
 Source and issues: https://github.com/DiscProof/discproof
 
@@ -57,7 +57,11 @@ The first RPM builds usually stop with "Missing build dependencies": the depende
 
 After changing Python dependencies, regenerate the Flatpak's pinned wheels with `python3 packaging/flatpak/gen_python_deps.py`.
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`): set the version in `pyproject.toml`, then push a matching tag, such as `v0.1.0`, and the workflow attaches all three packages to a new GitHub release.
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Set the version in `pyproject.toml`.
+2. Add a `<release>` entry with the notes to `src/discproof/ui/desktop/io.github.discproof.DiscProof.metainfo.xml`. Software centres show these notes, and the workflow publishes the same text on GitHub (`packaging/release_notes.py`).
+3. Push a matching tag, such as `v0.1.0`. The workflow attaches all three packages to a new GitHub release.
 
 ### Per user, with pipx or uv
 
