@@ -25,7 +25,8 @@
       <li>Plex-friendly folders, with a folder per disc for multi-disc sets</li>
     </ul>
   </description>
-  <!-- The user manual's scripted screenshots (tools/screenshots.py), from invented sample data. -->
+  <!-- Scripted screenshots (tools/screenshots.py) from invented sample data: the manual's,
+       and packaging/screenshots/ for whole-window store shots. -->
   <screenshots>
     <screenshot type="default">
       <caption>A disc identified on MusicBrainz, ready to rip</caption>
@@ -36,8 +37,8 @@
       <image type="source" width="1864" height="1404">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/ripping.png</image>
     </screenshot>
     <screenshot>
-      <caption>Each track checked against AccurateRip, with damaged tracks flagged</caption>
-      <image type="source" width="1864" height="1252">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/results.png</image>
+      <caption>Every track verified against AccurateRip</caption>
+      <image type="source" width="2560" height="1600">https://raw.githubusercontent.com/DiscProof/discproof/main/packaging/screenshots/results.png</image>
     </screenshot>
     <screenshot>
       <caption>Drive setup measures the read offset, caching and C2 error pointers</caption>

@@ -2,6 +2,7 @@
 
     .venv/bin/python tools/screenshots.py            # → docs/user/images/*.png
     .venv/bin/python tools/screenshots.py --only main-window settings-output
+    .venv/bin/python tools/screenshots.py --only store-results   # → packaging/screenshots/
 
 Each shot starts the real UI on the demo drive (`discproof --demo`: a simulated disc with invented
 album details, a
@@ -42,6 +43,8 @@ from discproof import __version__  # noqa: E402
 from discproof.ui.backend import demo  # noqa: E402
 
 OUT = ROOT / "docs" / "user" / "images"
+#: Software-centre screenshots (AppStream metainfo): whole windows, apart from the manual's.
+STORE_OUT = ROOT / "packaging" / "screenshots"
 WINDOW = (1280, 800)
 SHOTS: dict[str, Callable[[Session], None]] = {}
 
@@ -75,7 +78,9 @@ def wait_for(cond: Callable[[], bool], timeout: float = 60.0, what: str = "a sta
 class Session:
     """The main window on a fresh demo drive, library and settings."""
 
-    def __init__(self, *, speed: float = 0.0, library: str = "", metadata=None) -> None:
+    def __init__(
+        self, *, speed: float = 0.0, library: str = "", metadata=None, clean: bool = False
+    ) -> None:
         from discproof.app import ICON_PATH, QML_DIR, STYLE  # noqa: F401
         from discproof.ui.backend.controller import Backend
         from discproof.ui.backend.images import SectorMapProvider
@@ -83,7 +88,7 @@ class Session:
         from discproof.ui.backend.wizard import DriveWizard
 
         kwargs = demo.demo_backend_kwargs(speed=speed)
-        self.drive = typical_drive(kwargs)
+        self.drive = typical_drive(kwargs, clean=clean)
         path: Path = kwargs["settings_file"]
         if (
             not library
@@ -203,10 +208,11 @@ def release_demo_library() -> None:
         shutil.rmtree(DEMO_LIBRARY)
 
 
-def typical_drive(kwargs: dict):
+def typical_drive(kwargs: dict, *, clean: bool = False):
     """Make the demo drive behave like a common real one: a +6 read offset (listed in the
     AccurateRip drive list
-    too) and no audio cache. Returns the drive session, whose `delay` sets how long each sector
+    too) and no audio cache; `clean` leaves out the demo disc's weak and bad sectors.
+    Returns the drive session, whose `delay` sets how long each sector
     takes."""
     from discproof.engine.virtual import VirtualDrive
     from discproof.verify.offsets import DriveOffsetEntry
@@ -218,8 +224,8 @@ def typical_drive(kwargs: dict):
         audio,
         toc,
         offset=6,
-        weak={lba: 0.45 for lba in range(t3 + 900, t3 + 930)},
-        bad={t5 + 2000},
+        weak={} if clean else {lba: 0.45 for lba in range(t3 + 900, t3 + 930)},
+        bad=frozenset() if clean else {t5 + 2000},
         pregaps=demo.PREGAPS,
         q_lag=1,
         seed=3,
@@ -263,9 +269,9 @@ def grab(s: Session, rect: QRectF | None = None) -> QImage:
     return img
 
 
-def save(img: QImage, name: str) -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / f"{name}.png"
+def save(img: QImage, name: str, out: Path = OUT) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{name}.png"
     if not img.save(str(path)):
         raise SystemExit(f"screenshots: can't write {path}")
     print(f"wrote {path.relative_to(ROOT)} ({img.width()}×{img.height()})")
@@ -442,6 +448,13 @@ def results(s: Session) -> None:
     save(grab(s, scene_rect(card).united(scene_rect(table)).adjusted(-8, -8, 8, 8)), "results")
 
 
+@shot("store-results")
+def store_results(s: Session) -> None:
+    """For software centres: the whole window after a clean rip, every track accurately ripped."""
+    finished_rip(s)
+    save(grab(s), "results", STORE_OUT)
+
+
 @shot("rip-log")
 def rip_log(s: Session) -> None:
     """The rip log, opened with View log."""
@@ -521,6 +534,7 @@ SESSION_ARGS: dict[str, Callable[[], dict]] = {
     "settings-library": lambda: {"library": LIBRARY},
     "ripping": lambda: {"speed": 60.0},
     "release-dialog": lambda: {"metadata": two_releases()},
+    "store-results": lambda: {"clean": True},
 }
 
 if __name__ == "__main__":
