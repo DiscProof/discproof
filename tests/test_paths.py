@@ -26,6 +26,21 @@ def test_defaults_and_relative_values_ignored(
     assert paths.data_dir() == tmp_path / ".local/share" / "discproof"
 
 
+def test_flatpak_uses_the_host_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("FLATPAK_ID", "io.github.discproof.DiscProof")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sandbox = tmp_path / ".var/app/io.github.discproof.DiscProof"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(sandbox / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(sandbox / "data"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(sandbox / "cache"))
+    monkeypatch.delenv("HOST_XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("HOST_XDG_DATA_HOME", str(tmp_path / "host-data"))
+    monkeypatch.setenv("HOST_XDG_CACHE_HOME", "relative/path")  # invalid per spec
+    assert paths.config_dir() == tmp_path / ".config" / "discproof"
+    assert paths.data_dir() == tmp_path / "host-data" / "discproof"
+    assert paths.cache_dir() == tmp_path / ".cache" / "discproof"
+
+
 def test_legacy_folders_move_to_new_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
         monkeypatch.setenv(var, str(tmp_path / var))
