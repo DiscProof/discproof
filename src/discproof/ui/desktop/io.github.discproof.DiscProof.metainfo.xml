@@ -25,6 +25,29 @@
       <li>Plex-friendly folders, with a folder per disc for multi-disc sets</li>
     </ul>
   </description>
+  <!-- The user manual's scripted screenshots (tools/screenshots.py), from invented sample data. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>A disc identified on MusicBrainz, ready to rip</caption>
+      <image type="source" width="2560" height="1600">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/main-window.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Ripping: every sector read until two reads agree</caption>
+      <image type="source" width="1864" height="1404">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/ripping.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Each track checked against AccurateRip, with damaged tracks flagged</caption>
+      <image type="source" width="1864" height="1252">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/results.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Drive setup measures the read offset, caching and C2 error pointers</caption>
+      <image type="source" width="1124" height="766">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/drive-setup-result.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The checksummed rip log</caption>
+      <image type="source" width="1724" height="1264">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/rip-log.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/DiscProof/discproof</url>
   <url type="bugtracker">https://github.com/DiscProof/discproof/issues</url>
   <url type="vcs-browser">https://github.com/DiscProof/discproof</url>
