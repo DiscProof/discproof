@@ -20,8 +20,10 @@ Download a package from the [latest release](https://github.com/DiscProof/discpr
 
 ### Fedora: RPM
 
+There's one RPM for each Fedora release: pick the one ending in `.fc45` on Fedora 45, or `.fc44` on Fedora 44.
+
 ```bash
-sudo dnf install ./discproof-*.noarch.rpm
+sudo dnf install ./discproof-*.fc45.noarch.rpm      # Fedora 44: *.fc44.noarch.rpm
 ```
 
 ### Debian 13 and Ubuntu 25.04 or later: .deb
