@@ -483,3 +483,35 @@ def test_cdtext_read_before_drive_setup_interrupts_is_kept(qapp: object, tmp_pat
     )
     assert w.property("status")["hasResult"], w.property("status")["error"]
     wait_until(lambda: b.property("album").get("title") == "From CD-Text", timeout=10)
+
+
+def test_user_guide_is_bundled_and_current() -> None:
+    """The User guide button opens the bundled page; it must exist and hold every chapter.
+    After changing docs/user, rebuild it: tools/build_manual.py --package."""
+    import re
+
+    from discproof.help import GUIDE, guide_url
+
+    assert GUIDE.is_file(), "run: .venv/bin/python tools/build_manual.py --package"
+    assert guide_url() == GUIDE.as_uri()
+    html = GUIDE.read_text(encoding="utf-8")
+    docs = Path(__file__).resolve().parents[2] / "docs" / "user"
+    for chapter in sorted(docs.glob("[0-9][0-9]-*.md")):
+        title = re.search(r"^# (.+)$", chapter.read_text(encoding="utf-8"), re.M)
+        assert title and f">{title.group(1)}<" in html, f"{chapter.name} isn't in the bundled guide"
+
+
+def test_open_guide_opens_the_bundled_file(backend: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtGui import QDesktopServices
+
+    from discproof.help import GUIDE
+
+    opened: list[str] = []
+
+    def fake_open(url: Any) -> bool:
+        opened.append(url.toString())
+        return True
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", fake_open)
+    backend.openGuide()
+    assert opened == [GUIDE.as_uri()]

@@ -51,6 +51,7 @@ from discproof.engine.events import (
 from discproof.engine.extract import track_spans
 from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, Mode
+from discproof.help import guide_url
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
 from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
@@ -1130,6 +1131,11 @@ class Backend(QObject):
         folder = self._results.get("folder")
         if folder:
             QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    @Slot()
+    def openGuide(self) -> None:
+        if not QDesktopServices.openUrl(QUrl(guide_url())):
+            self._set_message("Cannot open the user guide")
 
     @Slot(result=str)
     def logText(self) -> str:
