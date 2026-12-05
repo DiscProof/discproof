@@ -39,10 +39,13 @@ jobs:
     steps:
       - run: dnf install -y git rpm-build pyproject-rpm-macros python3-devel dnf-plugins-core
       - uses: actions/checkout@v4
-      - name: Build (installing build dependencies as the build asks for them)
+      - name: Build dependencies listed in the spec
+        run: dnf builddep -y packaging/discproof.spec
+      - name: Build (installing the Python build dependencies as the build asks for them)
+        shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             status=0; scripts/build-rpm.sh || status=$?
             [ "$status" -eq 11 ] || break
             dnf builddep -y dist/rpm/SRPMS/*.buildreqs.nosrc.rpm
