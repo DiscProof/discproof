@@ -26,6 +26,7 @@ B.ApplicationWindow {
     Shortcut { sequences: [StandardKey.Paste]; enabled: win.showDisc && !(win.activeFocusItem instanceof TextInput); onActivated: backend.pasteCover() }
     Shortcut { sequence: "F5"; onActivated: backend.loadDisc() }
     Shortcut { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
+    Shortcut { sequence: "F1"; onActivated: backend.openGuide() }
 
     header: Rectangle {
         height: Theme.headerH
@@ -75,6 +76,7 @@ B.ApplicationWindow {
                 enabled: backend.state !== "ripping"
                 onClicked: wizardDialog.open()
             }
+            PIconButton { iconName: "book-open"; tip: qsTr("User guide (F1)"); onClicked: backend.openGuide() }
             PIconButton { iconName: "settings"; tip: qsTr("Settings (Ctrl+,)"); onClicked: settingsDialog.open() }
         }
     }

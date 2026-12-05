@@ -41,6 +41,9 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
     "mypy>=1.11",
+    # the user manual's HTML build (tools/build_manual.py)
+    "markdown-it-py>=4.3.0",
+    "fonttools[woff]>=4.69.1",
 ]
 
 [build-system]
@@ -71,6 +74,8 @@ ignore = [
 "src/discproof/app.py" = ["PLC0415"]  # Qt imported lazily so --version works headless
 # Qt/QML naming: signals, slots and properties are camelCase; "×" is the speed sign.
 "src/discproof/ui/backend/**" = ["N802", "N815", "RUF001", "PLR0915"]
+# The manual's build and screenshot scripts: Qt imported after the offscreen setup, "×" and "…" in text.
+"tools/**" = ["PLC0415", "RUF001", "RUF002", "RUF003", "PLW0603"]
 
 [tool.mypy]
 python_version = "3.12"
