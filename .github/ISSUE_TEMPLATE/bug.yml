@@ -1,0 +1,69 @@
+name: Report a bug
+description: Something in DiscProof doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please don't paste personal data here: this page is public.
+        If the problem only shows up with your own data, describe it in words, or email
+        feedback@ericstager.com instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, including the exact text of any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest way to make it happen again, if you know one.
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: input
+    id: version
+    attributes:
+      label: DiscProof version
+      description: "Run `discproof --version` in a terminal, for example 0.1.0."
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - RPM (Fedora)
+        - .deb (Debian or Ubuntu)
+        - Flatpak
+        - From source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and desktop
+      placeholder: "Fedora 45, KDE Plasma 6.5"
+    validations:
+      required: true
+  - type: input
+    id: drive
+    attributes:
+      label: CD drive
+      description: "Make and model, if the problem happened while reading a disc. Attach the rip log below if there is one."
+      placeholder: "ASUS SDRW-08U9M-U"
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, logs or other files help. Drag them into this box.
