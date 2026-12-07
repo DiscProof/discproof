@@ -515,3 +515,23 @@ def test_open_guide_opens_the_bundled_file(backend: Any, monkeypatch: pytest.Mon
     monkeypatch.setattr(QDesktopServices, "openUrl", fake_open)
     backend.openGuide()
     assert opened == [GUIDE.as_uri()]
+
+
+def test_report_bug_opens_the_prefilled_form(backend: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtGui import QDesktopServices
+
+    from discproof import __version__
+
+    opened: list[str] = []
+
+    def fake_open(url: Any) -> bool:
+        opened.append(url.toString())
+        return True
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", fake_open)
+    backend.reportBug()
+    assert len(opened) == 1
+    assert opened[0].startswith(
+        "https://github.com/DiscProof/discproof/issues/new?template=bug.yml&"
+    )
+    assert f"version={__version__}" in opened[0]

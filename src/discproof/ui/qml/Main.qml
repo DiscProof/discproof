@@ -77,6 +77,7 @@ B.ApplicationWindow {
                 onClicked: wizardDialog.open()
             }
             PIconButton { iconName: "book-open"; tip: qsTr("User guide (F1)"); onClicked: backend.openGuide() }
+            PIconButton { iconName: "bug"; tip: qsTr("Report a bug"); onClicked: backend.reportBug() }
             PIconButton { iconName: "settings"; tip: qsTr("Settings (Ctrl+,)"); onClicked: settingsDialog.open() }
         }
     }
