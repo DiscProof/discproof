@@ -24,6 +24,7 @@ from typing import Any
 from PySide6.QtCore import Property, QBuffer, QIODevice, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
+from discproof import __version__
 from discproof.config.drives import DriveRecord, DriveStore, OffsetSource
 from discproof.config.settings import load_settings, save_settings
 from discproof.drive.device import DiscInfo
@@ -52,6 +53,7 @@ from discproof.engine.extract import track_spans
 from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, Mode
 from discproof.help import guide_url
+from discproof.help.bugreport import bug_report_url
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
 from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
@@ -1136,6 +1138,12 @@ class Backend(QObject):
     def openGuide(self) -> None:
         if not QDesktopServices.openUrl(QUrl(guide_url())):
             self._set_message("Cannot open the user guide")
+
+    @Slot()
+    def reportBug(self) -> None:
+        """Open the GitHub bug form in the browser, with the version and system filled in."""
+        if not QDesktopServices.openUrl(QUrl(bug_report_url(__version__))):
+            self._set_message("Cannot open the browser")
 
     @Slot(result=str)
     def logText(self) -> str:
