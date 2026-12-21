@@ -1,11 +1,11 @@
 # DiscProof — Design System
 
-> A **soft dark** desktop UI that matches the **portfolio-tracker** project: quiet surfaces, crisp tabular numbers, and colour used only for meaning.
-> Tokens come from portfolio-tracker's `ui/theme/tokens.py` (its `docs/DESIGN_SYSTEM.md` is the reference).
+> A **soft dark** desktop UI that matches the **Trailhead** project: quiet surfaces, crisp tabular numbers, and colour used only for meaning.
+> Tokens come from Trailhead's `src/trailhead/ui/theme/tokens.py` (its `docs/DESIGN_SYSTEM.md` is the reference).
 > Implementation: `src/discproof/ui/qml/DiscProof/Theme.qml` (QML singleton: the single source of truth) and the `DiscProof` component module. The Qt palette in `ui/backend/theme.py` mirrors the same colours for popups, tooltips and scroll bars.
 > Rule: **components never hard-code a colour, font size or spacing value.** They reference `Theme`.
 
-The app draws every control itself on top of Qt Quick Controls' **Basic** style. It does not follow the Plasma colour scheme; that is a deliberate choice, so the app looks the same as portfolio-tracker.
+The app draws every control itself on top of Qt Quick Controls' **Basic** style. It does not follow the Plasma colour scheme; that is a deliberate choice, so the app looks the same as Trailhead.
 
 ## 1. Principles
 
