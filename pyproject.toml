@@ -90,15 +90,21 @@ module = ["discproof.output.tags"]
 disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
-# Fedora's PySide6 has no stubs, so Qt base classes and @Slot/@Property look untyped.
+# Qt is treated as untyped (below), so Qt base classes and @Slot/@Property look untyped.
 # Core packages stay fully strict; only these two checks are relaxed for the UI.
 module = ["discproof.ui.*"]
 disallow_subclassing_any = false
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
-# Fedora's python3-pyside6 ships without py.typed/stubs (the PyPI wheel has them).
-module = ["pyudev.*", "PySide6.*", "shiboken6.*"]
+# Treat Qt as untyped, as Pipit and Wingbeat do: 6.12's stubs reject Property("QVariantMap"), which Qt accepts.
+module = ["PySide6", "PySide6.*", "shiboken6", "shiboken6.*"]
+follow_imports = "skip"
+follow_imports_for_stubs = true
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pyudev.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
