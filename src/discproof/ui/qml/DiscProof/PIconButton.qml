@@ -10,6 +10,7 @@ B.ToolButton {
     implicitWidth: Theme.controlH
     implicitHeight: Theme.controlH
     hoverEnabled: true
+    FocusWatch { id: focusWatch; target: root }
     contentItem: Item {
         PIcon {
             anchors.centerIn: parent
@@ -20,7 +21,7 @@ B.ToolButton {
     background: Rectangle {
         radius: Theme.radiusMd
         color: root.down || root.checked ? Theme.surface3 : root.hovered ? Theme.surface2 : "transparent"
-        border.width: root.visualFocus ? 2 : 0
+        border.width: focusWatch.ringed ? 2 : 0
         border.color: Theme.accent
     }
     B.ToolTip.visible: hovered && tip !== ""

@@ -16,6 +16,9 @@ B.Button {
     font.weight: Font.DemiBold
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
+    // Not visualFocus: that goes false when the window is activated, at launch or on coming
+    // back to it. A click never focuses a button, so any focus here is one to show.
+    readonly property bool ringed: activeFocus
 
     readonly property color fg: !enabled ? Theme.textFaint
         : variant === "primary" ? Theme.textOnAccent
@@ -53,7 +56,20 @@ B.Button {
                 return root.down ? Theme.surface3 : root.hovered ? Theme.surface2 : "transparent"
             return root.down ? Theme.surface3 : root.hovered ? Theme.tint(Theme.text, 0.04, Theme.surface2) : Theme.surface2
         }
-        border.width: root.visualFocus ? 2 : (root.variant === "secondary" ? 1 : 0)
-        border.color: root.visualFocus ? Theme.accent : Theme.borderStrong
+        border.width: root.ringed ? 2 : (root.variant === "secondary" ? 1 : 0)
+        border.color: root.ringed ? Theme.accent : Theme.borderStrong
+
+        // On the accent fill the ring would not be seen, so a dark gap sets it off
+        // (eds-austin/wingbeat#102).
+        Rectangle {
+            objectName: "focusGap"
+            visible: root.ringed && root.variant === "primary"
+            anchors.fill: parent
+            anchors.margins: parent.border.width
+            radius: parent.radius - parent.border.width
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.textOnAccent
+        }
     }
 }
