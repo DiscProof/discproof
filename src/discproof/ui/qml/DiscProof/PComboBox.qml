@@ -8,6 +8,7 @@ B.ComboBox {
     font.pixelSize: Theme.sizeBody
     hoverEnabled: true
     leftPadding: Theme.s2 + 2
+    FocusWatch { id: focusWatch; target: root }
     contentItem: PLabel {
         text: root.displayText
         color: root.enabled ? Theme.text : Theme.textFaint
@@ -22,8 +23,8 @@ B.ComboBox {
     background: Rectangle {
         radius: Theme.radiusMd
         color: root.hovered || root.down ? Theme.surface3 : Theme.surface2
-        border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus ? Theme.accent : Theme.borderStrong
+        border.width: focusWatch.ringed ? 2 : 1
+        border.color: focusWatch.ringed ? Theme.accent : Theme.borderStrong
     }
     delegate: B.ItemDelegate {
         required property var modelData

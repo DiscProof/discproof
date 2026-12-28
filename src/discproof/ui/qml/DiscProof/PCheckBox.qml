@@ -6,21 +6,23 @@ B.CheckBox {
     spacing: Theme.s2
     padding: 0
     hoverEnabled: true
+    FocusWatch { id: focusWatch; target: root }
+    // On the accent fill the ring would not be seen, so the colours are swapped under it.
     indicator: Rectangle {
         implicitWidth: 16
         implicitHeight: 16
         x: root.leftPadding
         y: (root.height - height) / 2
         radius: Theme.radiusSm
-        color: root.checked ? Theme.accent : Theme.surface2
-        border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus ? Theme.accent : root.checked ? Theme.accent : Theme.borderStrong
+        color: root.checked && !focusWatch.ringed ? Theme.accent : Theme.surface2
+        border.width: focusWatch.ringed ? 2 : 1
+        border.color: focusWatch.ringed || root.checked ? Theme.accent : Theme.borderStrong
         PIcon {
             anchors.centerIn: parent
             visible: root.checked
             name: "check"
             size: 12
-            color: Theme.textOnAccent
+            color: focusWatch.ringed ? Theme.accent : Theme.textOnAccent
         }
     }
     contentItem: PLabel {

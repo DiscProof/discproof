@@ -58,7 +58,8 @@ Spacing `s1…s8` = 4, 8, 12, 16, 20, 24, 32, 40. Radii 4 (badges) / 6 (inputs, 
 
 - **Card**: `surface`, 1px `border`, radius 10.
 - **Badge / StatusChip**: uppercase caption on a soft tint. Track statuses: Pending (neutral), Reading/Testing/Encoding (accent), Re-reading (warning, ↻ icon), AR ✓ N (positive, badge-check icon), AR ✗ (warning), OK (positive), Suspicious (negative, ⚠ icon), Error (solid negative).
-- **PButton**: `primary` (accent fill), `secondary` (surface2 + border), `ghost`, `danger` (negative on soft tint). Focus ring 2px accent.
+- **PButton**: `primary` (accent fill), `secondary` (surface2 + border), `ghost`, `danger` (negative on soft tint). Focus ring 2px accent, shown whenever the button has the focus; on `primary` a 2px `textOnAccent` gap inside it sets it off from the fill.
+- **PCheckBox**, **PSwitch**, **PComboBox**, **PIconButton**: the same 2px accent ring whenever they have the focus, unless a click gave it (`FocusWatch`). A ticked box or an on switch swaps its colours under the ring: dark fill, accent tick or knob.
 - **Rip split-button**: primary "Rip · Mode", plus a chevron for the mode menu (Secure / Paranoid / Burst, each with a one-line explanation).
 - **Sector map**: a 3px strip under each track row. Green = matched on the first comparison, amber = recovered after re-reads, red = suspicious, grey = not read yet. Each pixel shows the worst status of the sectors it covers, and amber/red marks are widened to at least 3 px so a single bad sector stays visible.
 - **KpiCard**: overline label, mono value, caption sub-line.
