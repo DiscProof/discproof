@@ -5,7 +5,7 @@
 Secure, verified audio CD ripping to FLAC for the Linux desktop (Fedora KDE Plasma first).
 It is inspired by Exact Audio Copy: it re-reads and compares sectors, corrects the drive's read offset, verifies rips against AccurateRip, looks up metadata on MusicBrainz and Discogs, and writes Plex-ready album folders.
 
-> **Status:** 0.1.0, the first release. All planned v1 features are in place. See [docs/PLAN.md](docs/PLAN.md) for the roadmap and [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md) for the full spec.
+> **Status:** 0.1.1. All planned v1 features are in place. See [docs/PLAN.md](docs/PLAN.md) for the roadmap and [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md) for the full spec.
 
 Source and issues: https://github.com/DiscProof/discproof
 
