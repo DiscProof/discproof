@@ -1,8 +1,7 @@
-"""Report a bug: the prefilled GitHub bug form."""
+"""Report a bug: the prefilled email."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -11,23 +10,16 @@ import pytest
 from discproof.help import bugreport
 
 
-def test_url_opens_the_bug_form_with_version_and_system() -> None:
-    url = bugreport.bug_report_url("1.2.3", "Fedora Linux 45, KDE Plasma 6")
+def test_the_email_has_the_version_and_system() -> None:
+    url = bugreport.bug_report_url("1.2.3", "Fedora Linux 45 & more, KDE Plasma 6")
     parts = urlsplit(url)
-    assert (parts.netloc, parts.path) == ("github.com", f"/{bugreport.REPO}/issues/new")
-    assert parse_qs(parts.query) == {
-        "template": ["bug.yml"],
-        "version": ["1.2.3"],
-        "os": ["Fedora Linux 45, KDE Plasma 6"],
-    }
-
-
-def test_url_fills_in_the_fields_the_form_has() -> None:
-    """The query keys must match field ids in the repo's bug form, or GitHub ignores them."""
-    form = Path(__file__).resolve().parents[1] / ".github" / "ISSUE_TEMPLATE" / "bug.yml"
-    ids = set(re.findall(r"^\s+id:\s*(\S+)\s*$", form.read_text(encoding="utf-8"), re.M))
-    query = parse_qs(urlsplit(bugreport.bug_report_url("1", "x")).query)
-    assert set(query) - {"template"} <= ids
+    assert (parts.scheme, parts.path) == ("mailto", "bugs@ericstager.com")
+    assert "+" not in parts.query  # mail programs show it as a plus sign, not a space
+    query = parse_qs(parts.query)
+    assert query["subject"] == ["DiscProof 1.2.3: bug report"]
+    body = query["body"][0]
+    assert body.startswith("What happened")
+    assert body.endswith("DiscProof 1.2.3\r\nFedora Linux 45 & more, KDE Plasma 6\r\n")
 
 
 def test_linux_name_prefers_the_host_and_pretty_name(tmp_path: Path) -> None:

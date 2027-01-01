@@ -1,7 +1,6 @@
-"""Report a bug: the GitHub bug form, with the app version and the system filled in.
+"""Report a bug: an email to fill in, with the app version and the system already in it.
 
-Only these two fields are filled in, and the person sees the whole form before anything is
-sent. The fields are matched by their ``id`` in ``.github/ISSUE_TEMPLATE/bug.yml``.
+Only these two are filled in, and the person sees the whole message before sending it.
 """
 
 from __future__ import annotations
@@ -10,22 +9,40 @@ import os
 import platform
 import sys
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote
 
-REPO = "DiscProof/discproof"
+BUG_EMAIL = "bugs@ericstager.com"
+
+_BODY = """\
+What happened (with the exact text of any error message):
+
+
+What you expected:
+
+
+Steps to make it happen again:
+
+
+CD drive, if it matters:
+
+
+How you installed it (RPM, .deb, Flatpak, source):
+
+
+DiscProof {version}
+{system}
+"""
 
 # Inside a Flatpak, /etc/os-release describes the runtime; the host's copy is under /run/host.
 _OS_RELEASE = (Path("/run/host/os-release"), Path("/etc/os-release"), Path("/usr/lib/os-release"))
 
 
 def bug_report_url(version: str, system: str | None = None) -> str:
-    """The new-issue URL for the bug form, with ``version`` and ``system`` filled in."""
-    query = {
-        "template": "bug.yml",
-        "version": version,
-        "os": system_description() if system is None else system,
-    }
-    return f"https://github.com/{REPO}/issues/new?" + urlencode(query)
+    """A ``mailto:`` link that starts the report, with ``version`` and ``system`` filled in."""
+    body = _BODY.format(version=version, system=system_description() if system is None else system)
+    body = body.replace("\n", "\r\n")  # the line breaks a mailto: link needs
+    subject = quote(f"DiscProof {version}: bug report")
+    return f"mailto:{BUG_EMAIL}?subject={subject}&body={quote(body)}"
 
 
 def system_description() -> str:
