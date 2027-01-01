@@ -27,9 +27,9 @@ def test_defaults_and_relative_values_ignored(
 
 
 def test_flatpak_uses_the_host_folders(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("FLATPAK_ID", "io.github.discproof.DiscProof")
+    monkeypatch.setenv("FLATPAK_ID", "com.ericstager.DiscProof")
     monkeypatch.setenv("HOME", str(tmp_path))
-    sandbox = tmp_path / ".var/app/io.github.discproof.DiscProof"
+    sandbox = tmp_path / ".var/app/com.ericstager.DiscProof"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(sandbox / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(sandbox / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(sandbox / "cache"))

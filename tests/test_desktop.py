@@ -60,3 +60,13 @@ def test_metainfo_is_valid() -> None:
         if ln.strip().startswith("- tag:")
     ]
     assert tags == [], proc.stdout
+
+
+def test_files_of_the_old_app_id_are_removed(tmp_path: Path) -> None:
+    old = tmp_path / "applications" / "io.github.discproof.DiscProof.desktop"
+    old.parent.mkdir()
+    old.write_text("[Desktop Entry]\n")
+    di.install(tmp_path, command="discproof")
+    assert not old.exists()
+    old.write_text("[Desktop Entry]\n")
+    assert old in di.uninstall(tmp_path)

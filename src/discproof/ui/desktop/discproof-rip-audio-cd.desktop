@@ -6,5 +6,5 @@ X-KDE-Priority=TopLevel
 
 [Desktop Action rip]
 Name=Rip with DiscProof
-Icon=io.github.discproof.DiscProof
+Icon=com.ericstager.DiscProof
 Exec=discproof

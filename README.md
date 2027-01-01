@@ -38,7 +38,7 @@ The package uses the distribution's PySide6, which Debian has from 13 (trixie) a
 
 ```bash
 flatpak install --user discproof-*.flatpak
-flatpak run io.github.discproof.DiscProof
+flatpak run com.ericstager.DiscProof
 ```
 
 The bundle fetches the KDE runtime from Flathub on install. It has access to all devices (Flatpak has no narrower permission for optical drives), the network and your home folder. One thing is missing compared with the RPM and .deb: Plasma's "audio CD inserted" action, which a Flatpak can't install.
@@ -62,7 +62,7 @@ After changing Python dependencies, regenerate the Flatpak's pinned wheels with 
 Releases are built by GitHub Actions (`.github/workflows/release.yml`):
 
 1. Set the version in `pyproject.toml`.
-2. Add a `<release>` entry with the notes to `src/discproof/ui/desktop/io.github.discproof.DiscProof.metainfo.xml`. Software centres show these notes, and the workflow publishes the same text on GitHub (`packaging/release_notes.py`).
+2. Add a `<release>` entry with the notes to `src/discproof/ui/desktop/com.ericstager.DiscProof.metainfo.xml`. Software centres show these notes, and the workflow publishes the same text on GitHub (`packaging/release_notes.py`).
 3. Push a matching tag, such as `v0.1.0`. The workflow attaches all three packages to a new GitHub release.
 
 ### Per user, with pipx or uv

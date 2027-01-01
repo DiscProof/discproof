@@ -2,7 +2,7 @@
 # runtimes on first use and writes dist/flatpak/discproof-<version>.flatpak.
 # After changing Python dependencies in pyproject.toml, regenerate the pinned
 # wheels:  python3 packaging/flatpak/gen_python_deps.py
-app-id: io.github.discproof.DiscProof
+app-id: com.ericstager.DiscProof
 runtime: org.kde.Platform
 runtime-version: "6.11"
 sdk: org.kde.Sdk

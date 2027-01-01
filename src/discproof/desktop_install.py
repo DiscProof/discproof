@@ -22,6 +22,7 @@ ICON = PKG / "ui" / "icons" / f"{APP_ID}.svg"
 APP_FILE = f"{APP_ID}.desktop"
 SOLID_FILE = "discproof-rip-audio-cd.desktop"
 METAINFO_FILE = f"{APP_ID}.metainfo.xml"
+LEGACY_APP_ID = "io.github.discproof.DiscProof"  # until 2027-01; its files are removed
 
 
 def data_home() -> Path:
@@ -36,6 +37,15 @@ def _targets(base: Path) -> dict[str, Path]:
         "metainfo": base / "metainfo" / METAINFO_FILE,
         "icon": base / "icons" / "hicolor" / "scalable" / "apps" / f"{APP_ID}.svg",
     }
+
+
+def _legacy_files(base: Path) -> list[Path]:
+    """Files installed under the old app ID, which would show as a second launcher."""
+    return [
+        base / "applications" / f"{LEGACY_APP_ID}.desktop",
+        base / "metainfo" / f"{LEGACY_APP_ID}.metainfo.xml",
+        base / "icons" / "hicolor" / "scalable" / "apps" / f"{LEGACY_APP_ID}.svg",
+    ]
 
 
 def command_path() -> str:
@@ -72,17 +82,20 @@ def install(base: Path | None = None, command: str | None = None) -> list[Path]:
     )
     shutil.copyfile(DESKTOP_DIR / METAINFO_FILE, t["metainfo"])
     shutil.copyfile(ICON, t["icon"])
+    for path in _legacy_files(base):
+        path.unlink(missing_ok=True)
     _refresh(base)
     return list(t.values())
 
 
 def uninstall(base: Path | None = None) -> list[Path]:
+    base = base or data_home()
     removed = []
-    for path in _targets(base or data_home()).values():
+    for path in [*_targets(base).values(), *_legacy_files(base)]:
         if path.exists():
             path.unlink()
             removed.append(path)
-    _refresh(base or data_home())
+    _refresh(base)
     return removed
 
 
