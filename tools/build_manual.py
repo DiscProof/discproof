@@ -212,6 +212,9 @@ def render_chapter(n: int, path: Path, md: MarkdownIt) -> tuple[str, list[tuple[
             tok.attrSet("id", hid)
             toc.append((int(tok.tag[1]), title, hid))
     body = md.renderer.render(tokens_, md.options, {})
+    # A table too wide for a phone scrolls inside its own frame instead of widening the page.
+    body = body.replace("<table>", '<div class="table"><table>')
+    body = body.replace("</table>", "</table></div>")
     return f'<section class="chapter">{body}</section>', toc
 
 
@@ -303,15 +306,15 @@ p, ul, ol {{ margin: 0 0 {s[4]}px; }}
 li {{ margin: {s[1]}px 0; }}
 strong {{ font-weight: 600; }}
 code {{ font-family: 'JetBrains Mono', monospace; font-size: 0.88em; background: {p.surface_2};
-  border: 1px solid {p.border}; border-radius: {r["sm"]}px; padding: 1px 5px; }}
+  border: 1px solid {p.border}; border-radius: {r["sm"]}px; padding: 1px 5px;
+  font-feature-settings: 'calt' 0; overflow-wrap: anywhere; }}
 pre {{ background: {p.surface}; border: 1px solid {p.border}; border-radius: {r["md"]}px;
   padding: {s[3]}px {s[4]}px;
   overflow-x: auto; margin: 0 0 {s[4]}px; }}
 pre code {{ background: none; border: 0; padding: 0; font-size: {t["body"]}px; line-height: 1.6; }}
-table {{ width: 100%; border-collapse: separate; border-spacing: 0; margin: 0 0 {s[5]}px;
-  font-size: {t["body"]}px;
-  background: {p.surface}; border: 1px solid {p.border}; border-radius: {r["lg"]}px;
-    overflow: hidden; }}
+.table {{ overflow-x: auto; margin: 0 0 {s[5]}px; background: {p.surface};
+  border: 1px solid {p.border}; border-radius: {r["lg"]}px; }}
+table {{ width: 100%; border-collapse: separate; border-spacing: 0; font-size: {t["body"]}px; }}
 th, td {{ text-align: left; vertical-align: top; padding: {s[2]}px {s[3]}px;
   border-bottom: 1px solid {p.border}; }}
 th {{ background: {p.surface_2}; color: {p.text_muted}; font-size: {t["caption"]}px;
@@ -347,7 +350,7 @@ justify-content: center;
 figcaption {{ margin-top: {s[2]}px; color: {p.text_muted}; font-size: {t["body"]}px; }}
 footer {{ max-width: 820px; margin: 0 auto; color: {p.text_faint}; font-size: {t["caption"]}px; }}
 @media (max-width: 900px) {{
-  .layout {{ grid-template-columns: 1fr; }}
+  .layout {{ grid-template-columns: minmax(0, 1fr); }}
   nav.toc {{ position: static; height: auto; border-right: 0; border-bottom: 1px solid {p.border};
     }}
   main {{ padding: {s[6]}px {s[4]}px; }}
