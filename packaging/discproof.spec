@@ -54,14 +54,14 @@ folders.
 %pyproject_save_files -l discproof
 
 desk=src/discproof/ui/desktop
-install -Dpm 0644 $desk/io.github.discproof.DiscProof.desktop \
-    %{buildroot}%{_datadir}/applications/io.github.discproof.DiscProof.desktop
+install -Dpm 0644 $desk/com.ericstager.DiscProof.desktop \
+    %{buildroot}%{_datadir}/applications/com.ericstager.DiscProof.desktop
 install -Dpm 0644 $desk/discproof-rip-audio-cd.desktop \
     %{buildroot}%{_datadir}/solid/actions/discproof-rip-audio-cd.desktop
-install -Dpm 0644 $desk/io.github.discproof.DiscProof.metainfo.xml \
-    %{buildroot}%{_metainfodir}/io.github.discproof.DiscProof.metainfo.xml
-install -Dpm 0644 src/discproof/ui/icons/io.github.discproof.DiscProof.svg \
-    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.discproof.DiscProof.svg
+install -Dpm 0644 $desk/com.ericstager.DiscProof.metainfo.xml \
+    %{buildroot}%{_metainfodir}/com.ericstager.DiscProof.metainfo.xml
+install -Dpm 0644 src/discproof/ui/icons/com.ericstager.DiscProof.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/com.ericstager.DiscProof.svg
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
@@ -76,10 +76,10 @@ appstreamcli validate --no-net --pedantic --explain \
 %{_bindir}/discproof
 %{_bindir}/discproof-probe
 %{_bindir}/discproof-drivecheck
-%{_datadir}/applications/io.github.discproof.DiscProof.desktop
+%{_datadir}/applications/com.ericstager.DiscProof.desktop
 %{_datadir}/solid/actions/discproof-rip-audio-cd.desktop
-%{_metainfodir}/io.github.discproof.DiscProof.metainfo.xml
-%{_datadir}/icons/hicolor/scalable/apps/io.github.discproof.DiscProof.svg
+%{_metainfodir}/com.ericstager.DiscProof.metainfo.xml
+%{_datadir}/icons/hicolor/scalable/apps/com.ericstager.DiscProof.svg
 
 %changelog
 * Fri Dec 04 2026 DiscProof authors - 0.1.0-1

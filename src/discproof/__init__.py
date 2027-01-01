@@ -3,7 +3,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 APP_NAME = "DiscProof"
-APP_ID = "io.github.discproof.DiscProof"
+APP_ID = "com.ericstager.DiscProof"
 APP_SLUG = "discproof"
 #: Project home; also the contact URL sent to web services (MusicBrainz requires one
 #: in the User-Agent).

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright the DiscProof authors -->
 <component type="desktop-application">
-  <id>io.github.discproof.DiscProof</id>
+  <id>com.ericstager.DiscProof</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>DiscProof</name>
   <summary>Rip audio CDs to FLAC with secure, verified extraction</summary>
-  <developer id="io.github.discproof">
+  <developer id="com.ericstager">
     <name>The DiscProof authors</name>
   </developer>
   <description>
@@ -52,7 +52,10 @@
   <url type="homepage">https://github.com/DiscProof/discproof</url>
   <url type="bugtracker">https://github.com/DiscProof/discproof/issues</url>
   <url type="vcs-browser">https://github.com/DiscProof/discproof</url>
-  <launchable type="desktop-id">io.github.discproof.DiscProof.desktop</launchable>
+  <launchable type="desktop-id">com.ericstager.DiscProof.desktop</launchable>
+  <replaces>
+    <id>io.github.discproof.DiscProof</id>
+  </replaces>
   <provides>
     <binary>discproof</binary>
   </provides>

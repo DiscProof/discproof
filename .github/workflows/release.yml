@@ -86,7 +86,7 @@ jobs:
           echo "bundle=discproof-$version.flatpak" >> "$GITHUB_OUTPUT"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          manifest-path: packaging/flatpak/io.github.discproof.DiscProof.yml
+          manifest-path: packaging/flatpak/com.ericstager.DiscProof.yml
           bundle: ${{ steps.name.outputs.bundle }}
           upload-artifact: false
           cache-key: flatpak-${{ hashFiles('packaging/flatpak/*') }}

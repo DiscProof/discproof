@@ -16,7 +16,7 @@ from pathlib import Path
 
 METAINFO = (
     Path(__file__).resolve().parents[1]
-    / "src/discproof/ui/desktop/io.github.discproof.DiscProof.metainfo.xml"
+    / "src/discproof/ui/desktop/com.ericstager.DiscProof.metainfo.xml"
 )
 
 
