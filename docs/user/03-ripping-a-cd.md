@@ -23,7 +23,8 @@ appears above the track list, and the disc is ejected. Chapter 4 covers what the
 
 - **The top bar** shows what DiscProof is doing, the drive it's using (pick another if you have more than one), and
   buttons to eject the disc, read it again [F5], set up the drive, open this guide [F1], report a bug and open
-  Settings [Ctrl+,]. **Report a bug** opens a form on GitHub with your DiscProof version and system already filled in.
+  Settings [Ctrl+,]. **Report a bug** starts an email to bugs@ericstager.com with your DiscProof version and system
+  already filled in.
 - **The album pane** on the left has the cover, where the details came from, and the album's details: album artist,
   album, date, disc number and genre.
 - **The track list** has a row per track, with its title, artist and length. **Gap** is the silence before the track
