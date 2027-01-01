@@ -5,43 +5,55 @@ This chapter covers all three. Setting up a drive takes a minute or two and is d
 
 ## Install DiscProof
 
-DiscProof runs on Linux and is tested on Fedora with the KDE Plasma desktop. There are no prebuilt packages yet, so
-you build it from its source code. Get a copy of the source from `https://github.com/DiscProof/discproof`, then
-choose one of the two ways below.
+DiscProof runs on Linux and is tested on Fedora with the KDE Plasma desktop. There's a package for Fedora, one for
+Debian and Ubuntu, and a Flatpak for everything else, all on the
+[download page](https://ericstager.com/discproof/download/).
 
-### On Fedora: as an RPM package
+The Fedora and Debian packages also add a Plasma action that offers to rip a CD when you insert one. A Flatpak can't
+add that, so choose your distribution's package if there is one.
 
-The package installs DiscProof for every user on the computer, with its menu entry, its icon and the Plasma action
-that offers to rip a CD when you insert one.
+### On Fedora
 
-1. Open a terminal in the folder with the source code.
-2. Install the build tools:
-
-   ```bash
-   sudo dnf install rpm-build pyproject-rpm-macros python3-devel
-   ```
-
-3. Build the package:
+1. On the download page, click the button for your Fedora release.
+2. Open a terminal in the folder you saved the file to, and install it:
 
    ```bash
-   scripts/build-rpm.sh
+   sudo dnf install ./discproof-*.noarch.rpm
    ```
 
-4. Install it:
+3. Start DiscProof from your application menu, under Multimedia.
+
+### On Debian and Ubuntu
+
+This package needs Debian 13, or Ubuntu 25.04 or later. On an older release, use the Flatpak.
+
+1. On the download page, click **Download the .deb**.
+2. Open a terminal in the folder you saved the file to, and install it:
 
    ```bash
-   sudo dnf install dist/rpm/RPMS/noarch/discproof-*.noarch.rpm
+   sudo apt install ./discproof_*_all.deb
    ```
 
-DiscProof is now in your application menu, under Multimedia.
+3. Start DiscProof from your application menu.
 
-> [!NOTE]
-> On a fresh system the build usually stops once or twice with "Missing build dependencies" and prints a
-> `sudo dnf builddep …` command. Run that command, then `scripts/build-rpm.sh` again.
+### On other distributions
 
-### On any distribution: for your user only
+1. On the download page, click **Download the Flatpak**.
+2. Open a terminal in the folder you saved the file to, and install it:
 
-This installs DiscProof in your home folder with `pipx`, using your distribution's Qt and FLAC packages.
+   ```bash
+   flatpak install --user ./discproof-<version>.flatpak
+   ```
+
+3. Start DiscProof from your application menu.
+
+The Flatpak uses the KDE runtime from Flathub, which most distributions already have set up. Where this manual gives a
+`discproof` command, type `flatpak run com.ericstager.DiscProof` in place of `discproof`.
+
+### From the source code
+
+This installs DiscProof in your home folder with `pipx`, using your distribution's Qt and FLAC packages. The source
+code is on the download page too.
 
 1. Install Qt for Python, the `flac` encoder and `pipx` with your package manager. On Fedora:
 
@@ -57,6 +69,10 @@ This installs DiscProof in your home folder with `pipx`, using your distribution
    ```
 
 To take it off the menu again, run `discproof --uninstall-desktop`.
+
+> [!NOTE]
+> To update, install the new version the same way, over the old one. If a version needs anything more, the download
+> page says so. Your settings and drive setup stay as they are.
 
 ## Check that DiscProof can use your drive
 
