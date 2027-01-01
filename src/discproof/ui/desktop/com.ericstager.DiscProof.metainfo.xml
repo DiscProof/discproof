@@ -79,6 +79,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2027-01-01">
+      <url type="details">https://github.com/DiscProof/discproof/releases/tag/v0.1.1</url>
+      <description>
+        <p>A new app ID, bug reports by email, and a clearer keyboard focus.</p>
+        <ul>
+          <li>Flatpak: this version installs beside the old one. Your settings and drive setup carry over; remove the old version with: flatpak uninstall io.github.discproof.DiscProof</li>
+          <li>RPM and .deb: install this version over the old one, as usual</li>
+          <li>A Report a bug button in the header starts an email to bugs@ericstager.com with your version and system filled in</li>
+          <li>When you move around with the keyboard, the focus ring shows clearly on the main buttons, ticked boxes and switches, and stays when you come back to the window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-04">
       <url type="details">https://github.com/DiscProof/discproof/releases/tag/v0.1.0</url>
       <description>
