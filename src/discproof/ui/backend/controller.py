@@ -53,7 +53,7 @@ from discproof.engine.extract import track_spans
 from discproof.engine.gaps import GapResult
 from discproof.engine.profile import DriveProfile, Mode
 from discproof.help import guide_url
-from discproof.help.bugreport import bug_report_url
+from discproof.help.bugreport import BUG_EMAIL, bug_report_url
 from discproof.metadata.coverart import Cover, CoverError, prepare_cover
 from discproof.metadata.identify import DiscIdentification, DiscogsQuery, Update
 from discproof.metadata.model import ReleaseMeta, Source, TrackMeta
@@ -1141,9 +1141,9 @@ class Backend(QObject):
 
     @Slot()
     def reportBug(self) -> None:
-        """Open the GitHub bug form in the browser, with the version and system filled in."""
+        """Start an email in the person's mail program, with the version and system filled in."""
         if not QDesktopServices.openUrl(QUrl(bug_report_url(__version__))):
-            self._set_message("Cannot open the browser")
+            self._set_message(f"No email program opened. Write to {BUG_EMAIL}")
 
     @Slot(result=str)
     def logText(self) -> str:

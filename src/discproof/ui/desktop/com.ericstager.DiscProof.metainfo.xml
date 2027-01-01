@@ -50,7 +50,7 @@
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/DiscProof/discproof</url>
-  <url type="bugtracker">https://github.com/DiscProof/discproof/issues</url>
+  <url type="contact">https://ericstager.com/discproof/</url>
   <url type="vcs-browser">https://github.com/DiscProof/discproof</url>
   <launchable type="desktop-id">com.ericstager.DiscProof.desktop</launchable>
   <replaces>
