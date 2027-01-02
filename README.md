@@ -59,6 +59,8 @@ The first RPM builds usually stop with "Missing build dependencies": the depende
 
 After changing Python dependencies, regenerate the Flatpak's pinned wheels with `python3 packaging/flatpak/gen_python_deps.py`.
 
+To build a whole release on your own computer, run `scripts/build-release.sh`, or `scripts/build-release.sh v0.1.0` for a tag. It needs only `podman` and `flatpak`. It builds an RPM for each supported Fedora release, the .deb and the Flatpak at the same time, and puts them in `dist/release-<version>/` with the release notes and SHA-256 checksums.
+
 Releases are built by GitHub Actions (`.github/workflows/release.yml`):
 
 1. Set the version in `pyproject.toml`.
