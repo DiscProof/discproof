@@ -34,7 +34,7 @@ discproof ($DEBVER-1) unstable; urgency=medium
 
   * Built from commit $COMMIT.
 
- -- The DiscProof authors <noreply@github.com>  $(date -R)
+ -- The DiscProof authors <bugs@ericstager.com>  $(date -R)
 EOF
     mk-build-deps -i -r -t "apt-get -y -qq --no-install-recommends" debian/control >/dev/null
     dpkg-buildpackage -us -uc -b
