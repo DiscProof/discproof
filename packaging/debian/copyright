@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: DiscProof
-Source: https://github.com/DiscProof/discproof
+Source: https://ericstager.com/discproof/download/
 
 Files: *
 Copyright: The DiscProof authors

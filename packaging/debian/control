@@ -1,7 +1,7 @@
 Source: discproof
 Section: sound
 Priority: optional
-Maintainer: The DiscProof authors <noreply@github.com>
+Maintainer: The DiscProof authors <bugs@ericstager.com>
 Build-Depends: debhelper-compat (= 13),
                dh-python,
                pybuild-plugin-pyproject,
@@ -17,7 +17,7 @@ Build-Depends: debhelper-compat (= 13),
                python3-pil,
                desktop-file-utils,
 Standards-Version: 4.7.0
-Homepage: https://github.com/DiscProof/discproof
+Homepage: https://ericstager.com/discproof/
 Rules-Requires-Root: no
 
 Package: discproof

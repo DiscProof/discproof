@@ -7,7 +7,7 @@ APP_ID = "com.ericstager.DiscProof"
 APP_SLUG = "discproof"
 #: Project home; also the contact URL sent to web services (MusicBrainz requires one
 #: in the User-Agent).
-PROJECT_URL = "https://github.com/DiscProof/discproof"
+PROJECT_URL = "https://ericstager.com/discproof/"
 
 try:
     __version__ = version("discproof")

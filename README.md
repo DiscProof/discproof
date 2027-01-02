@@ -16,7 +16,7 @@ first start the app moves `~/.config`, `~/.local/share` and `~/.cache/perfect-au
 
 ## Install
 
-Download a package from the [latest release](https://github.com/DiscProof/discproof/releases/latest).
+Download a package from the [download page](https://ericstager.com/discproof/download/).
 
 ### Fedora: RPM
 

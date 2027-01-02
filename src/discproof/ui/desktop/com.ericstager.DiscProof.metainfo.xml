@@ -26,30 +26,31 @@
     </ul>
   </description>
   <!-- Scripted screenshots (tools/screenshots.py) from invented sample data: the manual's,
-       and packaging/screenshots/ for whole-window store shots. -->
+       and packaging/screenshots/ for whole-window store shots.
+       The website serves copies of them: update both when they change. -->
   <screenshots>
     <screenshot type="default">
       <caption>A disc identified on MusicBrainz, ready to rip</caption>
-      <image type="source" width="2560" height="1600">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/main-window.png</image>
+      <image type="source" width="2560" height="1600">https://ericstager.com/assets/store/discproof/main-window.png</image>
     </screenshot>
     <screenshot>
       <caption>Ripping: every sector read until two reads agree</caption>
-      <image type="source" width="1864" height="1404">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/ripping.png</image>
+      <image type="source" width="1864" height="1404">https://ericstager.com/assets/store/discproof/ripping.png</image>
     </screenshot>
     <screenshot>
       <caption>Every track verified against AccurateRip</caption>
-      <image type="source" width="2560" height="1600">https://raw.githubusercontent.com/DiscProof/discproof/main/packaging/screenshots/results.png</image>
+      <image type="source" width="2560" height="1600">https://ericstager.com/assets/store/discproof/results.png</image>
     </screenshot>
     <screenshot>
       <caption>Drive setup measures the read offset, caching and C2 error pointers</caption>
-      <image type="source" width="1124" height="766">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/drive-setup-result.png</image>
+      <image type="source" width="1124" height="766">https://ericstager.com/assets/store/discproof/drive-setup-result.png</image>
     </screenshot>
     <screenshot>
       <caption>The checksummed rip log</caption>
-      <image type="source" width="1724" height="1264">https://raw.githubusercontent.com/DiscProof/discproof/main/docs/user/images/rip-log.png</image>
+      <image type="source" width="1724" height="1264">https://ericstager.com/assets/store/discproof/rip-log.png</image>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://github.com/DiscProof/discproof</url>
+  <url type="homepage">https://ericstager.com/discproof/</url>
   <url type="contact">https://ericstager.com/discproof/</url>
   <url type="vcs-browser">https://github.com/DiscProof/discproof</url>
   <launchable type="desktop-id">com.ericstager.DiscProof.desktop</launchable>
@@ -80,7 +81,7 @@
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.1" date="2027-01-01">
-      <url type="details">https://github.com/DiscProof/discproof/releases/tag/v0.1.1</url>
+      <url type="details">https://ericstager.com/discproof/download/</url>
       <description>
         <p>A new app ID, bug reports by email, and a clearer keyboard focus.</p>
         <ul>
@@ -92,7 +93,7 @@
       </description>
     </release>
     <release version="0.1.0" date="2026-12-04">
-      <url type="details">https://github.com/DiscProof/discproof/releases/tag/v0.1.0</url>
+      <url type="details">https://ericstager.com/discproof/download/</url>
       <description>
         <p>The first release of DiscProof.</p>
         <ul>
